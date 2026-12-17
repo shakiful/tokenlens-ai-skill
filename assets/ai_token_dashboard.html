@@ -1,0 +1,2534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokenLens AI — Multi-AI Token Usage, Execution Trace &amp; Prompt Optimizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    .glass-header { background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(10px); }
+    .session-card { transition: all 0.16s ease; }
+    .session-card.active { background: #eef2ff; border-color: #6366f1; box-shadow: 0 0 0 1px #6366f1; }
+    .step-bar-fill { transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+    .toast-enter { animation: slideUp 0.22s ease-out forwards; }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 glass-header border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="activity" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">TokenLens AI</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block truncate">Multi-AI Token Telemetry, Execution Trace &amp; Prompt Optimizer</p>
+        </div>
+      </div>
+
+      <!-- Jump Nav (Desktop) -->
+      <nav class="hidden xl:flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium text-slate-600 shrink-0">
+        <a href="#overview-section" class="px-2.5 py-1.5 rounded-md hover:bg-white hover:text-slate-900 transition whitespace-nowrap">Overview</a>
+        <a href="#trace-section" class="px-2.5 py-1.5 rounded-md hover:bg-white hover:text-slate-900 transition whitespace-nowrap">Execution Trace</a>
+        <a href="#tool-impact-section" class="px-2.5 py-1.5 rounded-md hover:bg-white hover:text-slate-900 transition whitespace-nowrap">Tool Impact</a>
+        <a href="#optimizer-section" class="px-2.5 py-1.5 rounded-md hover:bg-white hover:text-slate-900 transition whitespace-nowrap">Prompt Insights</a>
+      </nav>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="open-accounts-modal-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 transition shadow-2xs" title="Manage AI accounts & exact API token sync">
+          <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">My Accounts</span>
+          <span id="accounts-count-badge" class="px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold leading-none">4</span>
+        </button>
+
+        <label for="import-file-input" class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition shadow-2xs" title="Import JSON or CSV sessions">
+          <i data-lucide="upload" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span class="hidden md:inline">Import</span>
+        </label>
+        <input id="import-file-input" type="file" accept=".json,.csv" class="hidden" />
+
+        <button id="export-json-btn" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition shadow-2xs" title="Export sessions as JSON">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span class="hidden md:inline">Export</span>
+        </button>
+
+        <button id="open-log-modal-btn" type="button" class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white transition shadow-sm">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Log / Analyze</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Sample Data Notice & Filter Bar -->
+    <section id="overview-section" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-indigo-50/70 border border-indigo-100 rounded-xl px-4 py-2.5 text-xs text-indigo-900">
+        <div class="flex items-center gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+          <span>Pre-loaded with <strong>6 sample telemetry sessions</strong> using verified Dec 2026 API rates. Click <strong>Log / Analyze</strong> or <strong>Import</strong> to inspect your own Gemini, ChatGPT, Claude, DeepSeek, or custom AI runs.</span>
+        </div>
+        <button id="reset-demo-btn" type="button" class="text-indigo-700 hover:text-indigo-900 font-semibold underline underline-offset-2 shrink-0 self-start sm:self-auto">Reset Demo Data</button>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5" id="provider-filter-group">
+          <button type="button" data-provider="all" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-900 text-white">All AIs</button>
+          <button type="button" data-provider="Gemini" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">Gemini</button>
+          <button type="button" data-provider="ChatGPT" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">ChatGPT / OpenAI</button>
+          <button type="button" data-provider="Claude" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">Claude</button>
+          <button type="button" data-provider="DeepSeek" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">DeepSeek</button>
+          <button type="button" data-provider="Other" class="provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200">Other AI</button>
+        </div>
+
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium" id="tool-filter-group">
+            <button type="button" data-tool-filter="all" class="tool-pill px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition">All Runs</button>
+            <button type="button" data-tool-filter="with_tools" class="tool-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">With Tools</button>
+            <button type="button" data-tool-filter="no_tools" class="tool-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">No Tools</button>
+          </div>
+          <select id="account-filter-select" class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+            <option value="all">All Accounts</option>
+          </select>
+          <div class="relative flex-1 sm:w-44">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="session-search-input" type="text" placeholder="Filter tasks..." class="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white" />
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Tokens Used</span>
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="cpu" class="w-4 h-4"></i></span>
+          </div>
+          <div id="kpi-total-tokens" class="mt-2 text-2xl font-extrabold text-slate-900 mono">0</div>
+          <div id="kpi-io-split" class="mt-1 text-xs text-slate-500">0 input · 0 output</div>
+        </div>
+
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Estimated API Cost</span>
+            <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="dollar-sign" class="w-4 h-4"></i></span>
+          </div>
+          <div id="kpi-total-cost" class="mt-2 text-2xl font-extrabold text-slate-900 mono">$0.0000</div>
+          <div id="kpi-cost-sub" class="mt-1 text-xs text-slate-500">Across 0 sessions</div>
+        </div>
+
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Tool-Use Overhead</span>
+            <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="wrench" class="w-4 h-4"></i></span>
+          </div>
+          <div id="kpi-tool-tokens" class="mt-2 text-2xl font-extrabold text-slate-900 mono">0</div>
+          <div id="kpi-tool-sub" class="mt-1 text-xs text-amber-700 font-medium">+0.0% over non-tool base</div>
+        </div>
+
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Potential Token Savings</span>
+            <span class="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center"><i data-lucide="sparkles" class="w-4 h-4"></i></span>
+          </div>
+          <div id="kpi-savings-tokens" class="mt-2 text-2xl font-extrabold text-emerald-600 mono">0</div>
+          <div id="kpi-savings-sub" class="mt-1 text-xs text-slate-500">Save ~$0.0000 (0% reduction)</div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Token Breakdown by Session &amp; AI Work Phase</h2>
+              <p class="text-xs text-slate-500">See exactly where tokens go across every model — click a bar to inspect that run</p>
+            </div>
+            <span class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 self-start sm:self-auto">Stacked Tokens</span>
+          </div>
+          <div class="relative h-72">
+            <canvas id="sessions-bar-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs flex flex-col">
+          <div class="mb-4">
+            <h2 class="text-sm font-bold text-slate-900">Where Your Tokens Go</h2>
+            <p class="text-xs text-slate-500">Share of total tokens by execution phase</p>
+          </div>
+          <div class="relative h-56">
+            <canvas id="phase-donut-chart"></canvas>
+          </div>
+          <div id="phase-legend-list" class="mt-3 grid grid-cols-1 gap-1.5 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Interactive Workspace: Session List + Execution Trace Visualizer -->
+    <section id="trace-section" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Column: Session Selector -->
+      <div class="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">AI Sessions</h2>
+            <p class="text-xs text-slate-500" id="session-count-label">Showing 0 sessions</p>
+          </div>
+          <span class="text-[11px] text-slate-400">Select to trace</span>
+        </div>
+
+        <div id="session-list" class="space-y-2.5 max-h-[640px] overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- Right Column: Selected Session Deep Dive -->
+      <div class="lg:col-span-8 space-y-5">
+
+        <!-- Session Header & Proportional Ribbon -->
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="space-y-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="detail-provider-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">Gemini</span>
+                <span id="detail-model-name" class="text-xs font-mono font-medium text-slate-600">gemini-3.8-flash</span>
+                <span id="detail-account-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">Personal Gemini API</span>
+                <span id="detail-precision-badge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">EXACT API</span>
+                <span id="detail-timestamp" class="text-xs text-slate-400">Today</span>
+              </div>
+              <h2 id="detail-title" class="text-lg font-bold text-slate-900 leading-snug">Select a session</h2>
+              <p id="detail-rate-info" class="text-xs text-slate-500">Pricing: $0.00 / 1M input · $0.00 / 1M output</p>
+            </div>
+            <div class="flex items-center gap-4 bg-slate-50 border border-slate-200/80 rounded-xl px-4 py-2.5 shrink-0">
+              <div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Total Tokens</div>
+                <div id="detail-total-tokens" class="text-lg font-extrabold text-slate-900 mono">0</div>
+              </div>
+              <div class="h-8 w-px bg-slate-200"></div>
+              <div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Run Cost</div>
+                <div id="detail-total-cost" class="text-lg font-extrabold text-emerald-600 mono">$0.0000</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Proportional Phase Ribbon -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-700">Execution Phase Distribution</span>
+              <span id="detail-io-badge" class="mono text-slate-500">In: 0 · Out: 0</span>
+            </div>
+            <div id="detail-ribbon" class="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex"></div>
+            <div id="detail-ribbon-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-600"></div>
+          </div>
+
+          <!-- Step-by-Step AI Work Execution Trace -->
+          <div class="pt-2 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="git-commit-horizontal" class="w-4 h-4 text-indigo-600"></i>
+                <span>What the AI Did — Step-by-Step Token Waterfall</span>
+              </h3>
+              <button id="toggle-all-steps-btn" type="button" class="text-xs font-medium text-indigo-600 hover:text-indigo-800">Expand All Details</button>
+            </div>
+            <div id="execution-steps-container" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Tool-Use Impact Analysis Card -->
+        <div id="tool-impact-section" class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div id="tool-verdict-icon-wrap" class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="wrench" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Tool Usage &amp; Token Impact Verdict</h3>
+                <p class="text-xs text-slate-500">Did external tools increase token consumption in this run?</p>
+              </div>
+            </div>
+            <span id="tool-status-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 self-start sm:self-auto">TOOLS USED</span>
+          </div>
+
+          <!-- Clear Verdict Callout -->
+          <div id="tool-verdict-banner" class="rounded-xl p-4 border text-sm"></div>
+
+          <!-- Base vs Actual Comparison Bars -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70 space-y-3">
+              <div class="text-xs font-bold text-slate-700 uppercase tracking-wider">Without Tools vs. Actual Run</div>
+              <div class="space-y-2.5">
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-600 font-medium">Base Work (Prompt + Thinking + Output)</span>
+                    <span id="compare-base-tokens" class="mono font-semibold text-slate-800">0 tok</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div id="compare-base-bar" class="h-full bg-indigo-500 rounded-full step-bar-fill" style="width: 50%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-600 font-medium">Actual Total (Including Tool Overhead)</span>
+                    <span id="compare-actual-tokens" class="mono font-semibold text-slate-900">0 tok</span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden flex">
+                    <div id="compare-actual-base-bar" class="h-full bg-indigo-500 step-bar-fill" style="width: 50%"></div>
+                    <div id="compare-actual-tool-bar" class="h-full bg-rose-500 step-bar-fill" style="width: 50%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70 space-y-2">
+              <div class="text-xs font-bold text-slate-700 uppercase tracking-wider">Tool Overhead Breakdown</div>
+              <div class="space-y-1.5 text-xs">
+                <div class="flex justify-between">
+                  <span class="text-slate-600">Tool Schemas &amp; Definitions</span>
+                  <span id="tool-breakdown-schemas" class="mono font-semibold text-slate-800">0 tok</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-600">Tool Call Arguments (Output)</span>
+                  <span id="tool-breakdown-calls" class="mono font-semibold text-slate-800">0 tok</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-slate-600">Tool Return Payloads (Input)</span>
+                  <span id="tool-breakdown-results" class="mono font-semibold text-rose-600">0 tok</span>
+                </div>
+                <div class="pt-1.5 mt-1 border-t border-slate-200 flex justify-between font-bold text-slate-900">
+                  <span>Total Tool Overhead</span>
+                  <span id="tool-breakdown-total" class="mono">0 tok ($0.0000)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- End-of-Dashboard Section: Prompt Optimization & Token Savings Insights -->
+    <section id="optimizer-section" class="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <i data-lucide="lightbulb" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Actionable Insights: How to Lessen Token Usage for This Run</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Exact root causes of token bloat, a rewritten leaner prompt, and an interactive savings simulator</p>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold self-start md:self-auto">
+          <i data-lucide="trending-down" class="w-4 h-4"></i>
+          <span id="optimizer-headline-badge">Up to 0% fewer tokens</span>
+        </div>
+      </div>
+
+      <!-- Root Cause Anti-Patterns -->
+      <div class="space-y-2.5">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">What Caused High Token Usage</h3>
+        <div id="insights-causes-grid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Original vs. Optimized Prompt Side-by-Side -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-2.5 flex flex-col">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800">
+              <i data-lucide="x-circle" class="w-4 h-4"></i>
+              Original Prompt (Verbose / Unbounded)
+            </span>
+            <span id="original-prompt-tokens" class="mono text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-800">0 tok</span>
+          </div>
+          <pre id="original-prompt-text" class="text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed bg-white/80 rounded-lg p-3 border border-rose-100 flex-1"></pre>
+        </div>
+
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-2.5 flex flex-col">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              Optimized Prompt (Token-Efficient)
+            </span>
+            <div class="flex items-center gap-2">
+              <span id="optimized-prompt-tokens" class="mono text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">0 tok</span>
+              <button id="copy-optimized-btn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+          </div>
+          <pre id="optimized-prompt-text" class="text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed bg-white/90 rounded-lg p-3 border border-emerald-100 flex-1"></pre>
+        </div>
+      </div>
+
+      <!-- Interactive Optimization Simulator -->
+      <div class="rounded-2xl bg-slate-900 text-white p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="sliders-horizontal" class="w-4 h-4 text-emerald-400"></i>
+              <span>Interactive Savings Simulator — Toggle Optimizations</span>
+            </h3>
+            <p class="text-xs text-slate-400">Check which changes you'd apply to see the exact token and cost reduction</p>
+          </div>
+          <button id="select-all-opts-btn" type="button" class="text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline underline-offset-2 self-start sm:self-auto">Apply All Recommended</button>
+        </div>
+
+        <div id="optimization-toggles-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+        <!-- Live Simulated Outcome Bar -->
+        <div class="pt-3 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="bg-slate-800/80 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Original Tokens</div>
+            <div id="sim-orig-tokens" class="text-base sm:text-lg font-bold mono text-slate-200 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-800/80 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Projected Tokens</div>
+            <div id="sim-new-tokens" class="text-base sm:text-lg font-bold mono text-emerald-400 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-800/80 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tokens Saved</div>
+            <div id="sim-saved-tokens" class="text-base sm:text-lg font-bold mono text-emerald-300 mt-0.5">0 (0%)</div>
+          </div>
+          <div class="bg-slate-800/80 rounded-xl p-3">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Cost Saved</div>
+            <div id="sim-saved-cost" class="text-base sm:text-lg font-bold mono text-amber-300 mt-0.5">$0.0000</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Log / Analyze New AI Session -->
+  <div id="log-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl my-auto overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Log &amp; Analyze Any AI Session</h2>
+          <p class="text-xs text-slate-500">Paste your prompt &amp; output to automatically estimate tokens, trace tool impact, and generate prompt savings</p>
+        </div>
+        <button id="close-log-modal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="log-session-form" class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="form-title" class="block text-xs font-semibold text-slate-700 mb-1">Task / Session Title</label>
+            <input id="form-title" type="text" required placeholder="e.g., Debug React hook or summarize PDF" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="form-provider" class="block text-xs font-semibold text-slate-700 mb-1">AI Provider</label>
+            <select id="form-provider" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Gemini">Google Gemini</option>
+              <option value="ChatGPT">OpenAI (ChatGPT)</option>
+              <option value="Claude">Anthropic (Claude)</option>
+              <option value="DeepSeek">DeepSeek</option>
+              <option value="Other">Custom / Any Other AI</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="form-account" class="block text-xs font-semibold text-slate-700 mb-1">Linked Account</label>
+          <select id="form-account" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div id="preset-model-wrap">
+            <label for="form-model" class="block text-xs font-semibold text-slate-700 mb-1">Model (Verified Dec 2026 Rates)</label>
+            <select id="form-model" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div id="custom-model-wrap" class="hidden">
+            <label for="form-custom-model" class="block text-xs font-semibold text-slate-700 mb-1">Custom Model Name</label>
+            <input id="form-custom-model" type="text" placeholder="e.g., Llama 4 70B / Grok / Local" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="form-input-rate" class="block text-xs font-semibold text-slate-700 mb-1">Input $/1M</label>
+              <input id="form-input-rate" type="number" step="0.01" min="0" value="0.75" class="w-full px-3 py-2 text-xs mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="form-output-rate" class="block text-xs font-semibold text-slate-700 mb-1">Output $/1M</label>
+              <input id="form-output-rate" type="number" step="0.01" min="0" value="3.75" class="w-full px-3 py-2 text-xs mono border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="form-prompt" class="text-xs font-semibold text-slate-700">Your Prompt</label>
+            <span id="live-prompt-tok" class="mono text-[11px] text-indigo-600 font-semibold">~0 tokens</span>
+          </div>
+          <textarea id="form-prompt" rows="3" required placeholder="Paste the prompt you sent to the AI..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="form-response" class="text-xs font-semibold text-slate-700">AI Output (or leave blank to estimate)</label>
+            <span id="live-response-tok" class="mono text-[11px] text-emerald-600 font-semibold">~0 tokens</span>
+          </div>
+          <textarea id="form-response" rows="3" placeholder="Paste the AI response (optional — if blank, estimates ~450 output tokens)..." class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+          <div>
+            <label for="form-history-tokens" class="block text-xs font-semibold text-slate-700 mb-1">Chat History / Context (tok)</label>
+            <input id="form-history-tokens" type="number" min="0" value="650" class="w-full px-2.5 py-1.5 text-xs mono bg-white border border-slate-200 rounded-lg" />
+          </div>
+          <div>
+            <label for="form-thinking-tokens" class="block text-xs font-semibold text-slate-700 mb-1">Reasoning / Thinking (tok)</label>
+            <input id="form-thinking-tokens" type="number" min="0" value="420" class="w-full px-2.5 py-1.5 text-xs mono bg-white border border-slate-200 rounded-lg" />
+          </div>
+          <div class="flex flex-col justify-center">
+            <label class="inline-flex items-center gap-2 cursor-pointer mt-2">
+              <input id="form-used-tools" type="checkbox" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+              <span class="text-xs font-bold text-slate-800">AI Used Tools?</span>
+            </label>
+            <span class="text-[11px] text-slate-500">Web search, code, files, APIs</span>
+          </div>
+        </div>
+
+        <div id="form-tools-config" class="hidden space-y-3 bg-amber-50/70 border border-amber-200 rounded-xl p-3.5">
+          <div class="text-xs font-bold text-amber-900">Tool Execution Details</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="form-tool-name" class="block text-xs font-semibold text-amber-900 mb-1">Tool Type</label>
+              <select id="form-tool-name" class="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg">
+                <option value="web_search">Web Search</option>
+                <option value="code_interpreter">Code Interpreter / Python</option>
+                <option value="file_rag">File / RAG Retrieval</option>
+                <option value="api_function">Custom Function / API Call</option>
+              </select>
+            </div>
+            <div>
+              <label for="form-tool-calls-count" class="block text-xs font-semibold text-amber-900 mb-1">Tool Calls Made</label>
+              <input id="form-tool-calls-count" type="number" min="1" max="20" value="2" class="w-full px-2.5 py-1.5 text-xs mono bg-white border border-amber-200 rounded-lg" />
+            </div>
+            <div>
+              <label for="form-tool-result-tokens" class="block text-xs font-semibold text-amber-900 mb-1">Tool Return Payload (tok)</label>
+              <input id="form-tool-result-tokens" type="number" min="0" value="2800" class="w-full px-2.5 py-1.5 text-xs mono bg-white border border-amber-200 rounded-lg" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+          <div class="text-xs text-slate-600">
+            Estimated Run: <strong id="form-live-summary" class="mono text-slate-900">0 tokens · $0.0000</strong>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="cancel-log-modal-btn" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Cancel</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition shadow-sm">Analyze &amp; Add to Dashboard</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: My AI Accounts & Exact Token Sync -->
+  <div id="accounts-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl my-auto overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">My AI Accounts &amp; Exact Token Sync</h2>
+          <p class="text-xs text-slate-500">Manage your AI accounts, set monthly budgets, and import exact provider-reported token usage</p>
+        </div>
+        <button id="close-accounts-modal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="px-5 pt-3 border-b border-slate-100 flex items-center gap-1 bg-slate-50/70" id="accounts-tabs-bar">
+        <button type="button" data-acc-tab="list" class="acc-tab-btn px-3.5 py-2 text-xs font-bold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white">Connected Accounts</button>
+        <button type="button" data-acc-tab="exact-json" class="acc-tab-btn px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">Paste Exact API Usage JSON</button>
+        <button type="button" data-acc-tab="sdk" class="acc-tab-btn px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800">Auto-Logger SDK Script</button>
+      </div>
+
+      <div class="p-5 max-h-[75vh] overflow-y-auto space-y-5">
+
+        <!-- TAB 1: Connected Accounts -->
+        <div id="acc-tab-list" class="space-y-4">
+          <div class="rounded-xl bg-amber-50/80 border border-amber-200 p-3 text-xs text-amber-950 leading-relaxed flex items-start gap-2.5">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+            <div>
+              <strong>How precision tracking works:</strong> Consumer web logins (chatgpt.com, gemini.google.com) do not expose live token APIs to external apps. For <strong>100% exact token counts</strong>, link your developer API accounts below and paste raw API usage JSON or import logs from the Auto-Logger script. Any API key you enter is stored locally in your browser only.
+            </div>
+          </div>
+
+          <div id="accounts-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+          <!-- Add New Account Form -->
+          <form id="add-account-form" class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+            <div class="text-xs font-bold text-slate-900">Add a New AI Account</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="acc-name-input" class="block text-[11px] font-semibold text-slate-700 mb-1">Account Label</label>
+                <input id="acc-name-input" type="text" required placeholder="e.g., My OpenAI API or Personal Gemini" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="acc-provider-select" class="block text-[11px] font-semibold text-slate-700 mb-1">Provider</label>
+                <select id="acc-provider-select" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Gemini">Google Gemini</option>
+                  <option value="ChatGPT">OpenAI (ChatGPT)</option>
+                  <option value="Claude">Anthropic (Claude)</option>
+                  <option value="DeepSeek">DeepSeek</option>
+                  <option value="Other">Other / Custom AI</option>
+                </select>
+              </div>
+              <div>
+                <label for="acc-plan-select" class="block text-[11px] font-semibold text-slate-700 mb-1">Account Type</label>
+                <select id="acc-plan-select" class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="API Account (Exact Metering)">API Account (Exact Metering)</option>
+                  <option value="Web Subscription (Manual / Export)">Web Subscription (Manual / Export)</option>
+                </select>
+              </div>
+              <div>
+                <label for="acc-budget-input" class="block text-[11px] font-semibold text-slate-700 mb-1">Monthly Budget (USD)</label>
+                <input id="acc-budget-input" type="number" min="1" step="1" value="20" class="w-full px-3 py-1.5 text-xs mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label for="acc-key-input" class="block text-[11px] font-semibold text-slate-700 mb-1">Optional API Key / Account ID (Masked &amp; Stored Locally Only)</label>
+              <input id="acc-key-input" type="password" placeholder="sk-... or AIza... (optional)" class="w-full px-3 py-1.5 text-xs mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition">Add Account</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- TAB 2: Exact API JSON Usage Parser -->
+        <div id="acc-tab-exact-json" class="hidden space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p class="text-xs text-slate-600">Paste any raw response JSON (or just the <code class="mono bg-slate-100 px-1 rounded">usage</code> / <code class="mono bg-slate-100 px-1 rounded">usageMetadata</code> block) from OpenAI, Gemini, Anthropic, or DeepSeek for <strong>100% exact token counts</strong>.</p>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="load-sample-openai-json" type="button" class="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold border border-emerald-200 transition">Sample OpenAI</button>
+              <button id="load-sample-gemini-json" type="button" class="px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-800 text-[11px] font-semibold border border-blue-200 transition">Sample Gemini</button>
+            </div>
+          </div>
+
+          <form id="exact-json-form" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="exact-title-input" class="block text-xs font-semibold text-slate-700 mb-1">Session Title</label>
+                <input id="exact-title-input" type="text" required placeholder="e.g., Production API call #42" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label for="exact-account-select" class="block text-xs font-semibold text-slate-700 mb-1">Assign to Account</label>
+                <select id="exact-account-select" class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+              </div>
+            </div>
+            <div>
+              <label for="exact-json-textarea" class="block text-xs font-semibold text-slate-700 mb-1">Raw Provider Response or Usage JSON</label>
+              <textarea id="exact-json-textarea" rows="7" required placeholder='{"model": "gpt-6.2-sol", "usage": {"prompt_tokens": 2140, "completion_tokens": 680, "completion_tokens_details": {"reasoning_tokens": 220}}}' class="w-full px-3 py-2 text-xs mono border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+            <div class="flex items-center justify-between">
+              <span id="exact-parse-preview" class="text-xs text-slate-500">Waiting for valid JSON...</span>
+              <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm">Import Exact Session</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- TAB 3: Auto-Logger SDK Script -->
+        <div id="acc-tab-sdk" class="hidden space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-bold text-slate-900">Automatic Python Token Logger (OpenAI, Gemini &amp; Claude)</h3>
+              <p class="text-xs text-slate-500">Run this helper in your local scripts to automatically log exact token &amp; tool usage to <code class="mono">tokenlens_log.json</code>, then click <strong>Import</strong> in the top bar.</p>
+            </div>
+            <button id="copy-sdk-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shrink-0">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy Python</span>
+            </button>
+          </div>
+          <pre id="sdk-snippet-code" class="text-[11px] mono bg-slate-900 text-emerald-300 rounded-xl p-4 overflow-x-auto leading-relaxed">import json, time
+from pathlib import Path
+
+def log_to_tokenlens(title, provider, model, input_tok, output_tok,
+                     thinking_tok=0, tool_tok=0, prompt="", input_rate=1.0, output_rate=4.0,
+                     outfile="tokenlens_log.json"):
+    steps = [
+        {"id": "s1", "phase": "prompt_context", "billing": "input", "isTool": False,
+         "toolPart": None, "action": "Exact provider input tokens", "tokens": input_tok,
+         "detail": "Reported directly by provider API usage metadata."}
+    ]
+    if tool_tok > 0:
+        steps.append({"id": "s2", "phase": "tool_result", "billing": "input", "isTool": True,
+                      "toolPart": "result", "action": "Tool prompt / return payload tokens",
+                      "tokens": tool_tok, "detail": "Exact tool overhead reported by API."})
+    if thinking_tok > 0:
+        steps.append({"id": "s3", "phase": "reasoning", "billing": "output", "isTool": False,
+                      "toolPart": None, "action": "Provider reasoning / thinking tokens",
+                      "tokens": thinking_tok, "detail": "Exact reasoning tokens billed at output rate."})
+    steps.append({"id": "s4", "phase": "output", "billing": "output", "isTool": False,
+                  "toolPart": None, "action": "Exact provider output tokens",
+                  "tokens": max(0, output_tok - thinking_tok), "detail": "Final completion tokens."})
+    entry = {
+        "id": f"api-{int(time.time()*1000)}", "title": title, "provider": provider,
+        "model": model, "timestamp": time.strftime("%b %d, %I:%M %p"),
+        "inputRate": input_rate, "outputRate": output_rate, "cachedRate": input_rate * 0.1,
+        "usedTools": tool_tok > 0, "exactApi": True, "originalPrompt": prompt or title,
+        "optimizedPrompt": "Add length/format constraints and cap tool result payloads.",
+        "steps": steps, "causes": [], "optimizations": []
+    }
+    p = Path(outfile)
+    data = json.loads(p.read_text()) if p.exists() else []
+    data.insert(0, entry)
+    p.write_text(json.dumps(data, indent=2))</pre>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED MODEL PRICING CATALOG (Dec 2026 USD per 1M tokens)
+    // =========================================================================
+    const MODEL_CATALOG = {
+      Gemini: [
+        { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', inputRate: 0.75, outputRate: 3.75, cachedRate: 0.075 },
+        { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', inputRate: 1.50, outputRate: 7.50, cachedRate: 0.15 },
+        { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', inputRate: 1.25, outputRate: 10.00, cachedRate: 0.125 },
+        { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', inputRate: 0.30, outputRate: 2.50, cachedRate: 0.03 },
+        { id: 'gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash-Lite', inputRate: 0.10, outputRate: 0.40, cachedRate: 0.01 }
+      ],
+      ChatGPT: [
+        { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', inputRate: 2.00, outputRate: 10.00, cachedRate: 0.10 },
+        { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', inputRate: 8.00, outputRate: 40.00, cachedRate: 0.40 },
+        { id: 'gpt-6-luna', name: 'GPT-6 Luna', inputRate: 0.10, outputRate: 0.50, cachedRate: 0.01 },
+        { id: 'gpt-4.1', name: 'GPT-4.1', inputRate: 2.00, outputRate: 8.00, cachedRate: 0.50 },
+        { id: 'gpt-4o', name: 'GPT-4o', inputRate: 2.50, outputRate: 10.00, cachedRate: 1.25 },
+        { id: 'gpt-4o-mini', name: 'GPT-4o mini', inputRate: 0.15, outputRate: 0.60, cachedRate: 0.075 }
+      ],
+      Claude: [
+        { id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', inputRate: 2.00, outputRate: 10.00, cachedRate: 0.10 },
+        { id: 'claude-opus-5.5', name: 'Claude Opus 5.5', inputRate: 4.00, outputRate: 20.00, cachedRate: 0.20 },
+        { id: 'claude-haiku-5.5', name: 'Claude Haiku 5.5', inputRate: 0.10, outputRate: 0.50, cachedRate: 0.01 },
+        { id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6', inputRate: 3.00, outputRate: 15.00, cachedRate: 0.30 }
+      ],
+      DeepSeek: [
+        { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro (Peak)', inputRate: 1.32, outputRate: 3.96, cachedRate: 0.044 },
+        { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash (Peak)', inputRate: 0.30, outputRate: 1.20, cachedRate: 0.006 }
+      ],
+      Other: [
+        { id: 'custom-model', name: 'Custom Model', inputRate: 0.50, outputRate: 1.50, cachedRate: 0.05 }
+      ]
+    };
+
+    const PHASE_META = {
+      prompt_context: { label: 'Prompt & Context', color: '#4f46e5', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-800' },
+      tool_call: { label: 'Tool Schemas & Calls', color: '#d97706', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', badge: 'bg-amber-100 text-amber-800' },
+      tool_result: { label: 'Tool Results', color: '#e11d48', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', badge: 'bg-rose-100 text-rose-800' },
+      reasoning: { label: 'AI Reasoning', color: '#7c3aed', bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200', badge: 'bg-violet-100 text-violet-800' },
+      output: { label: 'Final Output', color: '#059669', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', badge: 'bg-emerald-100 text-emerald-800' }
+    };
+
+    const PROVIDER_COLORS = {
+      Gemini: 'bg-blue-100 text-blue-800',
+      ChatGPT: 'bg-emerald-100 text-emerald-800',
+      Claude: 'bg-orange-100 text-orange-800',
+      DeepSeek: 'bg-cyan-100 text-cyan-800',
+      Other: 'bg-slate-200 text-slate-800'
+    };
+
+    // =========================================================================
+    // 2. PRE-LOADED SAMPLE SESSIONS (Rich, Realistic, Mathematically Exact)
+    // =========================================================================
+    function createDemoSessions() {
+      return [
+        {
+          id: 'sess-gemini-research',
+          title: 'Competitive API Pricing & Migration Audit',
+          provider: 'Gemini',
+          model: 'Gemini 3.8 Flash',
+          timestamp: 'Today, 2:14 PM',
+          inputRate: 0.75,
+          outputRate: 3.75,
+          cachedRate: 0.075,
+          usedTools: true,
+          originalPrompt: 'Hey Gemini! Can you please help me research the current API pricing for OpenAI, Anthropic, and Google Gemini? I want you to check every model they have, compare all the tiers, explain caching discounts, batch pricing, and also tell me which one is best for my startup. Make sure to search the web thoroughly and give me a super detailed breakdown with examples!',
+          optimizedPrompt: 'Compare Dec 2026 standard input/output API prices ($/1M tokens) for flagship + budget tiers of OpenAI, Anthropic, and Gemini. Output a 6-row Markdown table + 2-bullet recommendation for high-volume chat. Limit to 1 search query.',
+          steps: [
+            { id: 's1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Loaded system instructions & 4-turn conversation history', tokens: 1240, detail: 'Included 450-token system prompt + 790 tokens of prior chat turns re-sent in context.' },
+            { id: 's2', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Encoded user prompt (verbose multi-part request)', tokens: 82, detail: 'Open-ended wording ("every model", "super detailed", "search thoroughly") triggered multi-call research behavior.' },
+            { id: 's3', phase: 'tool_call', billing: 'input', isTool: true, toolPart: 'schema', action: 'Injected 3 tool schemas (web_search, web_fetch, calculator)', tokens: 680, detail: 'Tool JSON declarations are billed as input tokens on every turn when tools are enabled.' },
+            { id: 's4', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Planned search queries & decomposition', tokens: 340, detail: 'Internal thinking tokens deciding to run 2 broad searches + 1 full-page scrape.' },
+            { id: 's5', phase: 'tool_call', billing: 'output', isTool: true, toolPart: 'call', action: 'Invoked web_search (2 queries) & web_fetch (1 URL)', tokens: 145, detail: 'Generated structured function call arguments for 3 sequential tool invocations.' },
+            { id: 's6', phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Ingested raw web search snippets & scraped pricing HTML', tokens: 4860, detail: 'Unfiltered pricing page dump injected 4,860 input tokens (61% of the entire run) including navigation chrome & legacy tiers.' },
+            { id: 's7', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Reconciled pricing tables & computed examples', tokens: 490, detail: 'Verified numbers across 3 providers and structured the comparison.' },
+            { id: 's8', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Generated full markdown report & worked examples', tokens: 1120, detail: 'Long prose narrative with repeated disclaimers and 3 multi-paragraph examples.' }
+          ],
+          causes: [
+            { title: 'Raw Tool Payload Bloat', severity: 'High', wastedTokens: 3200, description: 'Full-page web_fetch returned 4,860 tokens of raw text including legacy models and footers.' },
+            { title: 'Unbounded Output Request', severity: 'Medium', wastedTokens: 640, description: '"Super detailed breakdown with examples" doubled output generation tokens (billed at 5x input rate).' },
+            { title: 'Stale History Carried Over', severity: 'Low', wastedTokens: 790, description: '4 unrelated previous chat turns were re-sent as uncached input tokens.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Cap tool scope ("Limit to 1 search, no full-page scrape")', tokenReduction: 3200, billing: 'input', enabled: true },
+            { id: 'opt2', label: 'Request concise table format instead of long prose', tokenReduction: 680, billing: 'output', enabled: true },
+            { id: 'opt3', label: 'Start a fresh thread (drop 790-token stale history)', tokenReduction: 790, billing: 'input', enabled: true },
+            { id: 'opt4', label: 'Route to Gemini 2.5 Flash-Lite ($0.10/$0.40) for simple table', tokenReduction: 0, billing: 'model_swap', altInputRate: 0.10, altOutputRate: 0.40, altModelName: 'Gemini 2.5 Flash-Lite', enabled: false }
+          ]
+        },
+        {
+          id: 'sess-chatgpt-debug',
+          title: 'Python ETL Pipeline Memory Leak Debugging',
+          provider: 'ChatGPT',
+          model: 'GPT-6.2 Sol',
+          timestamp: 'Today, 11:42 AM',
+          inputRate: 2.00,
+          outputRate: 10.00,
+          cachedRate: 0.10,
+          usedTools: true,
+          originalPrompt: 'My Python pandas script keeps crashing with an out of memory error when processing CSVs. Here is the entire 400-line file and the full stack trace. Can you run it, test different fixes, explain why pandas uses so much RAM, and rewrite the entire script cleanly?',
+          optimizedPrompt: 'Fix the OOM error in `load_and_merge()` (lines 112-145 below) using chunked CSV reading (`chunksize=50000`) and categorical dtypes. Return ONLY the unified diff—no full-file rewrite or background theory.',
+          steps: [
+            { id: 'c1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'System prompt + pasted 400-line Python script & traceback', tokens: 3420, detail: 'Only 35 lines were relevant to the merge bottleneck; 365 lines of boilerplate & CLI flags were sent.' },
+            { id: 'c2', phase: 'tool_call', billing: 'input', isTool: true, toolPart: 'schema', action: 'Loaded Code Interpreter & File Read tool definitions', tokens: 520, detail: 'Sandbox container tool schemas attached to request.' },
+            { id: 'c3', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Diagnosed merge cartesian explosion & planned benchmark', tokens: 580, detail: 'Reasoned through DataFrame copy overhead and key duplication.' },
+            { id: 'c4', phase: 'tool_call', billing: 'output', isTool: true, toolPart: 'call', action: 'Executed Python benchmark script in Code Interpreter (2 runs)', tokens: 390, detail: 'First run failed due to missing sample CSV; second run generated synthetic data to test.' },
+            { id: 'c5', phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Captured stdout logs, memory profiler table & 1st error trace', tokens: 1640, detail: 'Failed first sandbox execution + verbose memory_profiler line-by-line dump.' },
+            { id: 'c6', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Printed full 400-line rewritten script + RAM theory essay', tokens: 2480, detail: 'Regenerating all 400 unchanged lines consumed ~1,900 expensive output tokens ($10/1M).' }
+          ],
+          causes: [
+            { title: 'Full-File Rewrite Output', severity: 'High', wastedTokens: 1900, description: 'Asking to "rewrite the entire script" generated 1,900 output tokens at $10/1M instead of a 120-token diff.' },
+            { title: 'Unnecessary Whole-File Paste', severity: 'Medium', wastedTokens: 2400, description: '365 unrelated lines of Python were sent in the input prompt.' },
+            { title: 'Sandbox Retry Loop', severity: 'Medium', wastedTokens: 1120, description: 'Code Interpreter failed once on missing data before retrying, adding 1,120 tool tokens.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Ask for a unified diff only (skip full 400-line rewrite)', tokenReduction: 1900, billing: 'output', enabled: true },
+            { id: 'opt2', label: 'Paste only the failing 35-line function + error line', tokenReduction: 2400, billing: 'input', enabled: true },
+            { id: 'opt3', label: 'Disable Code Interpreter (static analysis suffices here)', tokenReduction: 2550, billing: 'input', enabled: true },
+            { id: 'opt4', label: 'Enable prompt caching on repeated code context', tokenReduction: 0, billing: 'cache_hit', cachedFraction: 0.65, enabled: false }
+          ]
+        },
+        {
+          id: 'sess-claude-sql',
+          title: 'PostgreSQL Analytics Query Optimization',
+          provider: 'Claude',
+          model: 'Claude Sonnet 5.5',
+          timestamp: 'Yesterday, 6:08 PM',
+          inputRate: 2.00,
+          outputRate: 10.00,
+          cachedRate: 0.10,
+          usedTools: false,
+          originalPrompt: 'Hi Claude, I have a slow Postgres query that joins 5 tables. Here is my schema and the EXPLAIN ANALYZE output. Please walk me step by step through every node in the query plan, explain how B-tree vs Hash indexes work, and then give me 3 different ways to rewrite the query.',
+          optimizedPrompt: 'Optimize this Postgres query using the EXPLAIN ANALYZE below. Return: (1) top 2 bottlenecks in bullets, (2) single best rewritten SQL, and (3) exact `CREATE INDEX` statements. Skip general index theory.',
+          steps: [
+            { id: 'cl1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'System prompt + SQL schema + EXPLAIN ANALYZE plan', tokens: 1680, detail: 'Clean input with zero tool definitions attached (tools disabled).' },
+            { id: 'cl2', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Analyzed sequential scan & sort spill in execution plan', tokens: 610, detail: 'Identified missing composite index on (tenant_id, created_at).' },
+            { id: 'cl3', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Wrote B-tree/Hash tutorial + 3 full SQL rewrites', tokens: 1740, detail: 'Providing 3 full variations + textbook index explanations accounted for ~65% of output tokens.' }
+          ],
+          causes: [
+            { title: '3 Variations Requested', severity: 'Medium', wastedTokens: 760, description: 'Asking for 3 separate query rewrites tripled SQL output tokens when 1 optimal query was needed.' },
+            { title: 'Textbook Theory Requested', severity: 'Medium', wastedTokens: 420, description: 'Requesting general B-tree vs. Hash index explanations padded expensive output tokens.' },
+            { title: 'Zero Tool Overhead (Good!)', severity: 'Low', wastedTokens: 0, description: 'Tools were kept off, avoiding 600–2,000+ tokens of schema/execution overhead.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Request 1 optimal SQL rewrite instead of 3 options', tokenReduction: 760, billing: 'output', enabled: true },
+            { id: 'opt2', label: 'Omit general B-tree/Hash textbook explanation', tokenReduction: 420, billing: 'output', enabled: true },
+            { id: 'opt3', label: 'Route to Claude Haiku 5.5 ($0.10/$0.50) for quick SQL lint', tokenReduction: 0, billing: 'model_swap', altInputRate: 0.10, altOutputRate: 0.50, altModelName: 'Claude Haiku 5.5', enabled: false }
+          ]
+        },
+        {
+          id: 'sess-gpt-astra-arch',
+          title: 'Multi-Repo Security & Auth Architecture Review',
+          provider: 'ChatGPT',
+          model: 'GPT-6.2 Astra',
+          timestamp: 'Yesterday, 3:25 PM',
+          inputRate: 8.00,
+          outputRate: 40.00,
+          cachedRate: 0.40,
+          usedTools: true,
+          originalPrompt: 'Audit our entire authentication service for security vulnerabilities. Search the repo for all auth files, read them completely, check OWASP Top 10, and produce a comprehensive security report with code snippets for every issue.',
+          optimizedPrompt: 'Audit `auth/jwt.ts` and `middleware/session.ts` only for token validation & CSRF flaws. Output a severity-ranked checklist (High/Med) with <=10-line patch snippets. Do not scan test or mock directories.',
+          steps: [
+            { id: 'a1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'System prompt + security rubric + user prompt', tokens: 950, detail: 'High-cost flagship model ($8 in / $40 out per 1M tokens) selected for the entire run.' },
+            { id: 'a2', phase: 'tool_call', billing: 'input', isTool: true, toolPart: 'schema', action: 'Loaded repo_search & read_file tool schemas', tokens: 610, detail: 'Repository inspection tool declarations.' },
+            { id: 'a3', phase: 'tool_call', billing: 'output', isTool: true, toolPart: 'call', action: 'Called repo_search & read_file across 6 files (incl. tests)', tokens: 210, detail: 'Broad query matched 3 mock/test files in addition to production auth modules.' },
+            { id: 'a4', phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Loaded 6 full source files into context window', tokens: 7840, detail: '3,900 of these tokens came from unit test fixtures and mock JWT payloads.' },
+            { id: 'a5', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Deep security threat modeling & OWASP cross-check', tokens: 1420, detail: 'At $40/1M output tokens, 1,420 thinking tokens alone cost $0.0568.' },
+            { id: 'a6', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Generated 10-section OWASP security audit report', tokens: 2150, detail: 'Verbose boilerplate descriptions for low/informational OWASP categories that had zero findings.' }
+          ],
+          causes: [
+            { title: 'Unfiltered Repo Tool Reads', severity: 'High', wastedTokens: 3900, description: 'Reading test fixtures and mock files via read_file bloated input tokens by +3,900.' },
+            { title: 'Flagship Model ($40/1M Out) on Boilerplate', severity: 'High', wastedTokens: 1100, description: 'Writing "No issues found" sections for all 10 OWASP categories at $40/1M output.' },
+            { title: 'No File Path Constraints', severity: 'Medium', wastedTokens: 610, description: 'Omitting explicit target filenames forced exploratory repo_search tool calls.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Specify exact 2 target files (exclude test/mock files)', tokenReduction: 3900, billing: 'input', enabled: true },
+            { id: 'opt2', label: 'Report High/Medium findings only (skip empty OWASP sections)', tokenReduction: 1150, billing: 'output', enabled: true },
+            { id: 'opt3', label: 'Switch from GPT-6.2 Astra ($8/$40) to GPT-6.2 Sol ($2/$10)', tokenReduction: 0, billing: 'model_swap', altInputRate: 2.00, altOutputRate: 10.00, altModelName: 'GPT-6.2 Sol', enabled: true }
+          ]
+        },
+        {
+          id: 'sess-gemini-summary',
+          title: 'Product Sync Transcript Action-Item Extraction',
+          provider: 'Gemini',
+          model: 'Gemini 2.5 Flash',
+          timestamp: 'Dec 12, 4:50 PM',
+          inputRate: 0.30,
+          outputRate: 2.50,
+          cachedRate: 0.03,
+          usedTools: false,
+          originalPrompt: 'Here is our 45-minute product meeting transcript. Please summarize everything we talked about, capture every decision, list all action items with owners, and write a friendly follow-up email I can send to the team.',
+          optimizedPrompt: 'Extract from the transcript below: (1) Decisions (max 5 bullets), (2) Action items as `Owner | Task | Due`, (3) 4-sentence team recap email. Exclude small talk.',
+          steps: [
+            { id: 'g1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Ingested 45-min meeting transcript (raw speaker timestamps)', tokens: 4920, detail: 'Raw VTT timestamps and filler words ("um", "yeah") added ~900 avoidable input tokens.' },
+            { id: 'g2', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Clustered topics & mapped action owners', tokens: 210, detail: 'Fast extraction pass without external tools.' },
+            { id: 'g3', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Generated chronological summary + action table + email', tokens: 860, detail: 'Chronological recap duplicated points already listed in Decisions and Email.' }
+          ],
+          causes: [
+            { title: 'Duplicate Content in Output', severity: 'Medium', wastedTokens: 360, description: 'Asking to "summarize everything" + "decisions" + "email" repeated the same facts 3 times.' },
+            { title: 'Raw VTT Timestamps in Input', severity: 'Low', wastedTokens: 850, description: 'Stripping `00:14:22 --> 00:14:25` lines before pasting cuts input tokens by ~17%.' },
+            { title: 'Optimal Model & Zero Tools', severity: 'Low', wastedTokens: 0, description: 'Great choice using Gemini 2.5 Flash ($0.30/$2.50) with tools disabled.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Strip VTT timestamps before sending transcript', tokenReduction: 850, billing: 'input', enabled: true },
+            { id: 'opt2', label: 'Use strict bullet/table cap (eliminate chronological repeat)', tokenReduction: 360, billing: 'output', enabled: true }
+          ]
+        },
+        {
+          id: 'sess-deepseek-proof',
+          title: 'Dynamic Programming Recurrence & Edge-Case Verification',
+          provider: 'DeepSeek',
+          model: 'DeepSeek V4 Pro (Peak)',
+          timestamp: 'Dec 11, 9:15 PM',
+          inputRate: 1.32,
+          outputRate: 3.96,
+          cachedRate: 0.044,
+          usedTools: true,
+          originalPrompt: 'Prove the optimal substructure for this weighted interval scheduling variant with cooldowns, check all edge cases using Python, and explain the proof thoroughly so I can include it in my paper.',
+          optimizedPrompt: 'Give a concise formal proof (<=300 words) for weighted interval scheduling with cooldown `k`, then run 1 Python brute-force check on `n<=10` random cases (print PASS/FAIL only).',
+          steps: [
+            { id: 'd1', phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'System prompt + problem statement', tokens: 410, detail: 'Compact problem formulation.' },
+            { id: 'd2', phase: 'tool_call', billing: 'input', isTool: true, toolPart: 'schema', action: 'Loaded python_sandbox tool definition', tokens: 320, detail: 'Minimal single-tool schema.' },
+            { id: 'd3', phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Extended chain-of-thought derivation & boundary checks', tokens: 2680, detail: 'DeepSeek thinking mode explored 3 alternative recurrences before converging.' },
+            { id: 'd4', phase: 'tool_call', billing: 'output', isTool: true, toolPart: 'call', action: 'Ran Python brute-force stress test (100 random cases)', tokens: 240, detail: 'Generated concise verification script.' },
+            { id: 'd5', phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Returned printed trace for all 100 test cases', tokens: 1850, detail: 'Script printed every passing test case instead of asserting silently and printing a 1-line summary.' },
+            { id: 'd6', phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Formatted LaTeX proof & complexity analysis', tokens: 920, detail: 'Clean publication-ready output.' }
+          ],
+          causes: [
+            { title: 'Verbose Tool Stdout', severity: 'High', wastedTokens: 1780, description: 'Printing all 100 passing test cases injected 1,850 tool-result tokens instead of ~40 tokens.' },
+            { title: 'Unconstrained Thinking Depth', severity: 'Medium', wastedTokens: 900, description: 'Open-ended "check all edge cases" expanded chain-of-thought reasoning to 2,680 tokens.' },
+            { title: 'Peak vs. Off-Peak Timing', severity: 'Low', wastedTokens: 0, description: 'DeepSeek off-peak hours (weekends/off-peak UTC) cut all token rates by 50%.' }
+          ],
+          optimizations: [
+            { id: 'opt1', label: 'Instruct tool script to print PASS/FAIL summary only', tokenReduction: 1780, billing: 'input', enabled: true },
+            { id: 'opt2', label: 'Constrain proof length (<=300 words) to curb reasoning sprawl', tokenReduction: 900, billing: 'output', enabled: true },
+            { id: 'opt3', label: 'Run during DeepSeek off-peak (50% rate discount: $0.66/$1.98)', tokenReduction: 0, billing: 'model_swap', altInputRate: 0.66, altOutputRate: 1.98, altModelName: 'DeepSeek V4 Pro (Off-Peak)', enabled: false }
+          ]
+        }
+      ];
+    }
+
+    // =========================================================================
+    // 3. STATE MANAGEMENT & EXACT METRIC COMPUTATION
+    // =========================================================================
+    const STORAGE_KEY = 'tokenlens_ai_sessions_v1';
+    const ACCOUNTS_KEY = 'tokenlens_ai_accounts_v1';
+
+    function createDefaultAccounts() {
+      return [
+        { id: 'acc-gemini-personal', name: 'Personal Gemini API', provider: 'Gemini', planType: 'API Account (Exact Metering)', budgetUsd: 25, maskedKey: 'AIza••••7kQ9' },
+        { id: 'acc-openai-work', name: 'Work OpenAI API', provider: 'ChatGPT', planType: 'API Account (Exact Metering)', budgetUsd: 50, maskedKey: 'sk-proj••••9xM2' },
+        { id: 'acc-claude-dev', name: 'Claude Console', provider: 'Claude', planType: 'API Account (Exact Metering)', budgetUsd: 30, maskedKey: 'sk-ant••••4pL1' },
+        { id: 'acc-deepseek-dev', name: 'DeepSeek Dev API', provider: 'DeepSeek', planType: 'API Account (Exact Metering)', budgetUsd: 15, maskedKey: 'sk-ds••••2vR8' }
+      ];
+    }
+
+    const state = {
+      sessions: [],
+      accounts: [],
+      selectedSessionId: null,
+      providerFilter: 'all',
+      accountFilter: 'all',
+      toolFilter: 'all',
+      searchQuery: '',
+      expandedSteps: new Set(),
+      allStepsExpanded: false,
+      barChart: null,
+      donutChart: null
+    };
+
+    function loadAccounts() {
+      try {
+        const raw = localStorage.getItem(ACCOUNTS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) { /* fallback */ }
+      return createDefaultAccounts();
+    }
+
+    function saveAccounts() {
+      try {
+        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(state.accounts));
+      } catch (e) { /* ignore */ }
+    }
+
+    function getAccountForSession(session) {
+      if (session.accountId) {
+        const match = state.accounts.find((a) => a.id === session.accountId);
+        if (match) return match;
+      }
+      return state.accounts.find((a) => a.provider === session.provider) || null;
+    }
+
+    function maskApiKey(key) {
+      const k = String(key || '').trim();
+      if (!k) return 'No key stored';
+      if (k.length <= 8) return '••••' + k.slice(-2);
+      return k.slice(0, 4) + '••••' + k.slice(-4);
+    }
+
+    function loadSessions() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) { /* sandbox storage fallback */ }
+      return createDemoSessions();
+    }
+
+    function saveSessions() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessions));
+      } catch (e) { /* ignore in restricted storage */ }
+    }
+
+    function computeSessionMetrics(session) {
+      let totalTokens = 0;
+      let inputTokens = 0;
+      let outputTokens = 0;
+      let toolTokens = 0;
+      let toolSchemaTokens = 0;
+      let toolCallTokens = 0;
+      let toolResultTokens = 0;
+      let toolInputTokens = 0;
+      let toolOutputTokens = 0;
+
+      const phaseTotals = {
+        prompt_context: 0,
+        tool_call: 0,
+        tool_result: 0,
+        reasoning: 0,
+        output: 0
+      };
+
+      const steps = Array.isArray(session.steps) ? session.steps : [];
+      for (const st of steps) {
+        const tok = Math.max(0, Number(st.tokens) || 0);
+        totalTokens += tok;
+        if (st.billing === 'output') {
+          outputTokens += tok;
+        } else {
+          inputTokens += tok;
+        }
+        if (phaseTotals[st.phase] !== undefined) {
+          phaseTotals[st.phase] += tok;
+        }
+        if (st.isTool) {
+          toolTokens += tok;
+          if (st.billing === 'output') toolOutputTokens += tok;
+          else toolInputTokens += tok;
+
+          if (st.toolPart === 'schema') toolSchemaTokens += tok;
+          else if (st.toolPart === 'call') toolCallTokens += tok;
+          else if (st.toolPart === 'result') toolResultTokens += tok;
+        }
+      }
+
+      const baseTokens = Math.max(0, totalTokens - toolTokens);
+      const toolIncreasePct = baseTokens > 0 ? (toolTokens / baseTokens) * 100 : 0;
+      const toolSharePct = totalTokens > 0 ? (toolTokens / totalTokens) * 100 : 0;
+
+      const inRate = Number(session.inputRate) || 0;
+      const outRate = Number(session.outputRate) || 0;
+      const totalCost = (inputTokens / 1e6) * inRate + (outputTokens / 1e6) * outRate;
+      const toolCost = (toolInputTokens / 1e6) * inRate + (toolOutputTokens / 1e6) * outRate;
+
+      // Compute enabled optimization savings
+      const sim = computeSimulatedSavings(session, { totalTokens, inputTokens, outputTokens, totalCost });
+
+      return {
+        totalTokens,
+        inputTokens,
+        outputTokens,
+        toolTokens,
+        toolSchemaTokens,
+        toolCallTokens,
+        toolResultTokens,
+        baseTokens,
+        toolIncreasePct,
+        toolSharePct,
+        totalCost,
+        toolCost,
+        phaseTotals,
+        sim
+      };
+    }
+
+    function computeSimulatedSavings(session, baseMetrics) {
+      let savedIn = 0;
+      let savedOut = 0;
+      let effInRate = Number(session.inputRate) || 0;
+      let effOutRate = Number(session.outputRate) || 0;
+      let cachedFraction = 0;
+
+      const opts = Array.isArray(session.optimizations) ? session.optimizations : [];
+      for (const opt of opts) {
+        if (!opt.enabled) continue;
+        if (opt.billing === 'input') {
+          savedIn += Math.max(0, Number(opt.tokenReduction) || 0);
+        } else if (opt.billing === 'output') {
+          savedOut += Math.max(0, Number(opt.tokenReduction) || 0);
+        } else if (opt.billing === 'model_swap') {
+          effInRate = Number(opt.altInputRate);
+          effOutRate = Number(opt.altOutputRate);
+        } else if (opt.billing === 'cache_hit') {
+          cachedFraction = Math.min(0.9, Math.max(cachedFraction, Number(opt.cachedFraction) || 0.5));
+        }
+      }
+
+      // Clamp reductions so we never go below reasonable floor (10% of input/output)
+      const minIn = Math.min(baseMetrics.inputTokens, 40);
+      const minOut = Math.min(baseMetrics.outputTokens, 40);
+      const newIn = Math.max(minIn, baseMetrics.inputTokens - savedIn);
+      const newOut = Math.max(minOut, baseMetrics.outputTokens - savedOut);
+      const newTotalTokens = newIn + newOut;
+      const tokensSaved = Math.max(0, baseMetrics.totalTokens - newTotalTokens);
+      const pctSaved = baseMetrics.totalTokens > 0 ? (tokensSaved / baseMetrics.totalTokens) * 100 : 0;
+
+      const cachedRate = session.cachedRate !== undefined ? Number(session.cachedRate) : effInRate * 0.1;
+      const cachedInTokens = newIn * cachedFraction;
+      const uncachedInTokens = newIn - cachedInTokens;
+
+      const newCost = (uncachedInTokens / 1e6) * effInRate + (cachedInTokens / 1e6) * cachedRate + (newOut / 1e6) * effOutRate;
+      const costSaved = Math.max(0, baseMetrics.totalCost - newCost);
+      const costPctSaved = baseMetrics.totalCost > 0 ? (costSaved / baseMetrics.totalCost) * 100 : 0;
+
+      return {
+        newTotalTokens,
+        tokensSaved,
+        pctSaved,
+        newCost,
+        costSaved,
+        costPctSaved
+      };
+    }
+
+    function getFilteredSessions() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return state.sessions.filter((s) => {
+        if (state.providerFilter !== 'all' && s.provider !== state.providerFilter) return false;
+        if (state.accountFilter !== 'all') {
+          const acc = getAccountForSession(s);
+          if (!acc || acc.id !== state.accountFilter) return false;
+        }
+        if (state.toolFilter === 'with_tools' && !s.usedTools) return false;
+        if (state.toolFilter === 'no_tools' && s.usedTools) return false;
+        if (q) {
+          const hay = `${s.title} ${s.provider} ${s.model}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    // =========================================================================
+    // 4. FORMATTING & UTILITY HELPERS
+    // =========================================================================
+    function fmtNum(n) {
+      return Math.round(Number(n) || 0).toLocaleString('en-US');
+    }
+
+    function fmtCost(c) {
+      const val = Number(c) || 0;
+      if (val === 0) return '$0.0000';
+      if (val < 0.01) return '$' + val.toFixed(4);
+      if (val < 1) return '$' + val.toFixed(3);
+      return '$' + val.toFixed(2);
+    }
+
+    function fmtPct(p) {
+      return (Number(p) || 0).toFixed(1) + '%';
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function estimateTokens(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return 0;
+      // Blend character heuristic (~4 chars/token) with word/punctuation density
+      const charEst = clean.length / 3.9;
+      const wordEst = clean.split(/\s+/).length * 1.32;
+      return Math.max(1, Math.round((charEst + wordEst) / 2));
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colorCls = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : type === 'info'
+          ? 'bg-slate-900 text-white'
+          : 'bg-emerald-600 text-white';
+      el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 ${colorCls}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast('Optimized prompt copied to clipboard!'),
+          () => fallbackCopy(text)
+        );
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Optimized prompt copied to clipboard!');
+      } catch (e) {
+        showToast('Unable to copy automatically — select text manually.', 'error');
+      }
+      ta.remove();
+    }
+
+    // =========================================================================
+    // 5. RENDERING FUNCTIONS
+    // =========================================================================
+    function syncAccountSelectors() {
+      document.getElementById('accounts-count-badge').textContent = String(state.accounts.length);
+      const filterSel = document.getElementById('account-filter-select');
+      const curVal = state.accountFilter;
+      filterSel.innerHTML = '<option value="all">All Accounts (' + state.accounts.length + ')</option>' +
+        state.accounts.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join('');
+      filterSel.value = state.accounts.some((a) => a.id === curVal) ? curVal : 'all';
+
+      const formAcc = document.getElementById('form-account');
+      const exactAcc = document.getElementById('exact-account-select');
+      const optsHtml = state.accounts.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${escapeHtml(a.provider)})</option>`).join('');
+      if (formAcc) formAcc.innerHTML = optsHtml || '<option value="">Default Account</option>';
+      if (exactAcc) exactAcc.innerHTML = optsHtml || '<option value="">Default Account</option>';
+    }
+
+    function renderAccountsModalGrid() {
+      const grid = document.getElementById('accounts-cards-grid');
+      if (!grid) return;
+      grid.innerHTML = state.accounts.map((acc) => {
+        const linked = state.sessions.filter((s) => {
+          const a = getAccountForSession(s);
+          return a && a.id === acc.id;
+        });
+        let tokens = 0, spend = 0;
+        linked.forEach((s) => {
+          const m = computeSessionMetrics(s);
+          tokens += m.totalTokens;
+          spend += m.totalCost;
+        });
+        const budget = Math.max(1, Number(acc.budgetUsd) || 20);
+        const pct = Math.min(100, (spend / budget) * 100);
+        const provBadge = PROVIDER_COLORS[acc.provider] || PROVIDER_COLORS.Other;
+        return `
+          <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${provBadge}">${escapeHtml(acc.provider)}</span>
+                  <span class="text-[10px] mono text-slate-400 truncate">${escapeHtml(acc.maskedKey)}</span>
+                </div>
+                <div class="text-xs font-bold text-slate-900 mt-1 truncate">${escapeHtml(acc.name)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(acc.planType)}</div>
+              </div>
+              <button type="button" data-remove-acc="${escapeHtml(acc.id)}" class="remove-acc-btn p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Remove account">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="mono font-semibold text-slate-800">${fmtNum(tokens)} tok (${linked.length} runs)</span>
+                <span class="mono font-semibold text-emerald-700">${fmtCost(spend)} / $${budget}</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-indigo-500 rounded-full" style="width:${Math.max(spend > 0 ? 3 : 0, pct).toFixed(1)}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function syncFilterPills() {
+      syncAccountSelectors();
+      document.querySelectorAll('.provider-pill').forEach((p) => {
+        const active = p.dataset.provider === state.providerFilter;
+        p.className = active
+          ? 'provider-pill px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-900 text-white'
+          : 'provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+      });
+      document.querySelectorAll('.tool-pill').forEach((p) => {
+        const active = p.dataset.toolFilter === state.toolFilter;
+        p.className = active
+          ? 'tool-pill px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition'
+          : 'tool-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+      });
+    }
+
+    function renderAll() {
+      syncFilterPills();
+      const filtered = getFilteredSessions();
+
+      // Keep selectedSessionId valid within filtered list if possible
+      if (filtered.length > 0 && !filtered.some((s) => s.id === state.selectedSessionId)) {
+        state.selectedSessionId = filtered[0].id;
+        state.expandedSteps.clear();
+        state.allStepsExpanded = false;
+      } else if (filtered.length === 0) {
+        state.selectedSessionId = null;
+      }
+
+      renderKPIs(filtered);
+      renderCharts(filtered);
+      renderSessionList(filtered);
+
+      const selected = filtered.find((s) => s.id === state.selectedSessionId) || null;
+      renderSelectedSession(selected);
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderKPIs(filtered) {
+      let totTokens = 0, totIn = 0, totOut = 0, totCost = 0;
+      let totToolTokens = 0, totBaseTokens = 0;
+      let totSavedTokens = 0, totSavedCost = 0;
+
+      for (const s of filtered) {
+        const m = computeSessionMetrics(s);
+        totTokens += m.totalTokens;
+        totIn += m.inputTokens;
+        totOut += m.outputTokens;
+        totCost += m.totalCost;
+        totToolTokens += m.toolTokens;
+        totBaseTokens += m.baseTokens;
+        totSavedTokens += m.sim.tokensSaved;
+        totSavedCost += m.sim.costSaved;
+      }
+
+      const aggToolIncPct = totBaseTokens > 0 ? (totToolTokens / totBaseTokens) * 100 : 0;
+      const aggSavePct = totTokens > 0 ? (totSavedTokens / totTokens) * 100 : 0;
+
+      document.getElementById('kpi-total-tokens').textContent = fmtNum(totTokens);
+      document.getElementById('kpi-io-split').textContent = `${fmtNum(totIn)} input · ${fmtNum(totOut)} output`;
+
+      document.getElementById('kpi-total-cost').textContent = fmtCost(totCost);
+      document.getElementById('kpi-cost-sub').textContent = `Across ${filtered.length} ${filtered.length === 1 ? 'session' : 'sessions'}`;
+
+      document.getElementById('kpi-tool-tokens').textContent = fmtNum(totToolTokens);
+      const toolSubEl = document.getElementById('kpi-tool-sub');
+      if (totToolTokens > 0) {
+        toolSubEl.textContent = `+${fmtPct(aggToolIncPct)} over non-tool base`;
+        toolSubEl.className = 'mt-1 text-xs text-amber-700 font-medium';
+      } else {
+        toolSubEl.textContent = '0% tool overhead in filtered runs';
+        toolSubEl.className = 'mt-1 text-xs text-emerald-700 font-medium';
+      }
+
+      document.getElementById('kpi-savings-tokens').textContent = fmtNum(totSavedTokens);
+      document.getElementById('kpi-savings-sub').textContent = `Save ~${fmtCost(totSavedCost)} (${fmtPct(aggSavePct)} reduction)`;
+    }
+
+    function renderCharts(filtered) {
+      const labels = filtered.map((s) => {
+        const shortTitle = s.title.length > 22 ? s.title.slice(0, 20) + '…' : s.title;
+        return `${s.provider}: ${shortTitle}`;
+      });
+
+      const phaseKeys = ['prompt_context', 'tool_call', 'tool_result', 'reasoning', 'output'];
+      const metricsList = filtered.map((s) => computeSessionMetrics(s));
+
+      const datasets = phaseKeys.map((pk) => ({
+        label: PHASE_META[pk].label,
+        data: metricsList.map((m) => m.phaseTotals[pk]),
+        backgroundColor: PHASE_META[pk].color,
+        borderRadius: 4,
+        maxBarThickness: 42
+      }));
+
+      const barCtx = document.getElementById('sessions-bar-chart').getContext('2d');
+      if (state.barChart) state.barChart.destroy();
+      state.barChart = new Chart(barCtx, {
+        type: 'bar',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (_evt, elements) => {
+            if (elements && elements.length > 0) {
+              const idx = elements[0].index;
+              if (filtered[idx]) {
+                state.selectedSessionId = filtered[idx].id;
+                state.expandedSteps.clear();
+                renderAll();
+                document.getElementById('trace-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11, family: 'Inter' } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${fmtNum(ctx.parsed.y)} tokens`
+              }
+            }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { size: 10, family: 'Inter' } } },
+            y: {
+              stacked: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { size: 10, family: 'JetBrains Mono' },
+                callback: (v) => v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v
+              }
+            }
+          }
+        }
+      });
+
+      // Aggregate Donut Chart
+      const aggPhases = phaseKeys.map((pk) =>
+        metricsList.reduce((sum, m) => sum + m.phaseTotals[pk], 0)
+      );
+      const grandTotal = aggPhases.reduce((a, b) => a + b, 0);
+
+      const donutCtx = document.getElementById('phase-donut-chart').getContext('2d');
+      if (state.donutChart) state.donutChart.destroy();
+      state.donutChart = new Chart(donutCtx, {
+        type: 'doughnut',
+        data: {
+          labels: phaseKeys.map((pk) => PHASE_META[pk].label),
+          datasets: [{
+            data: grandTotal > 0 ? aggPhases : [1],
+            backgroundColor: grandTotal > 0 ? phaseKeys.map((pk) => PHASE_META[pk].color) : ['#e2e8f0'],
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: grandTotal > 0,
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.parsed || 0;
+                  const pct = grandTotal > 0 ? (val / grandTotal) * 100 : 0;
+                  return `${ctx.label}: ${fmtNum(val)} tok (${pct.toFixed(1)}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      const legendEl = document.getElementById('phase-legend-list');
+      legendEl.innerHTML = phaseKeys.map((pk, i) => {
+        const val = aggPhases[i];
+        const pct = grandTotal > 0 ? (val / grandTotal) * 100 : 0;
+        return `
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${PHASE_META[pk].color}"></span>
+              <span class="text-slate-700 truncate">${PHASE_META[pk].label}</span>
+            </div>
+            <span class="mono font-semibold text-slate-900 shrink-0">${fmtPct(pct)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSessionList(filtered) {
+      document.getElementById('session-count-label').textContent = `Showing ${filtered.length} ${filtered.length === 1 ? 'session' : 'sessions'}`;
+      const listEl = document.getElementById('session-list');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 px-4 border border-dashed border-slate-200 rounded-xl">
+            <p class="text-xs font-semibold text-slate-600">No sessions match your filters.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Clear filters or click "+ Log / Analyze" to add one.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((s) => {
+        const m = computeSessionMetrics(s);
+        const isActive = s.id === state.selectedSessionId;
+        const provBadge = PROVIDER_COLORS[s.provider] || PROVIDER_COLORS.Other;
+        const toolBadge = s.usedTools
+          ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Tools +${fmtPct(m.toolIncreasePct)}</span>`
+          : `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">No Tools</span>`;
+
+        return `
+          <div data-session-id="${escapeHtml(s.id)}" class="session-card cursor-pointer rounded-xl border border-slate-200 p-3 hover:border-indigo-300 ${isActive ? 'active' : 'bg-white'}">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${provBadge}">${escapeHtml(s.provider)}</span>
+                <span class="text-[11px] font-mono text-slate-500 truncate">${escapeHtml(s.model)}</span>
+              </div>
+              ${toolBadge}
+            </div>
+            <div class="text-xs font-bold text-slate-900 line-clamp-1">${escapeHtml(s.title)}</div>
+            <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+              <span class="mono font-semibold text-slate-800">${fmtNum(m.totalTokens)} tok</span>
+              <span class="mono font-semibold text-emerald-700">${fmtCost(m.totalCost)}</span>
+              <span>${escapeHtml(s.timestamp)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSelectedSession(session) {
+      const stepsEl = document.getElementById('execution-steps-container');
+      if (!session) {
+        document.getElementById('detail-title').textContent = 'No session selected';
+        document.getElementById('detail-total-tokens').textContent = '0';
+        document.getElementById('detail-total-cost').textContent = '$0.0000';
+        stepsEl.innerHTML = '<div class="text-xs text-slate-500 py-6 text-center">Select or log an AI session to inspect its execution trace.</div>';
+        return;
+      }
+
+      const m = computeSessionMetrics(session);
+      const provBadge = PROVIDER_COLORS[session.provider] || PROVIDER_COLORS.Other;
+      const badgeEl = document.getElementById('detail-provider-badge');
+      badgeEl.textContent = session.provider;
+      badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${provBadge}`;
+
+      document.getElementById('detail-model-name').textContent = session.model;
+      const linkedAcc = getAccountForSession(session);
+      document.getElementById('detail-account-badge').textContent = linkedAcc ? linkedAcc.name : 'Unassigned';
+      const precBadge = document.getElementById('detail-precision-badge');
+      if (session.exactApi) {
+        precBadge.classList.remove('hidden');
+      } else {
+        precBadge.classList.add('hidden');
+      }
+      document.getElementById('detail-timestamp').textContent = session.timestamp;
+      document.getElementById('detail-title').textContent = session.title;
+      document.getElementById('detail-rate-info').textContent = `Verified API Rates: $${Number(session.inputRate).toFixed(2)} / 1M input · $${Number(session.outputRate).toFixed(2)} / 1M output`;
+      document.getElementById('detail-total-tokens').textContent = fmtNum(m.totalTokens);
+      document.getElementById('detail-total-cost').textContent = fmtCost(m.totalCost);
+      document.getElementById('detail-io-badge').textContent = `In: ${fmtNum(m.inputTokens)} · Out: ${fmtNum(m.outputTokens)}`;
+
+      // Proportional Ribbon
+      const phaseKeys = ['prompt_context', 'tool_call', 'tool_result', 'reasoning', 'output'];
+      const ribbonEl = document.getElementById('detail-ribbon');
+      const ribbonLegendEl = document.getElementById('detail-ribbon-legend');
+
+      ribbonEl.innerHTML = phaseKeys.map((pk) => {
+        const val = m.phaseTotals[pk];
+        const pct = m.totalTokens > 0 ? (val / m.totalTokens) * 100 : 0;
+        if (val <= 0) return '';
+        return `<div style="width:${pct.toFixed(2)}%; background:${PHASE_META[pk].color};" title="${PHASE_META[pk].label}: ${fmtNum(val)} tok (${pct.toFixed(1)}%)" class="h-full transition-all duration-300"></div>`;
+      }).join('');
+
+      ribbonLegendEl.innerHTML = phaseKeys.map((pk) => {
+        const val = m.phaseTotals[pk];
+        if (val <= 0) return '';
+        const pct = m.totalTokens > 0 ? (val / m.totalTokens) * 100 : 0;
+        return `
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full" style="background:${PHASE_META[pk].color}"></span>
+            <span>${PHASE_META[pk].label}: <strong class="mono text-slate-800">${fmtNum(val)}</strong> (${pct.toFixed(1)}%)</span>
+          </span>
+        `;
+      }).join('');
+
+      // Step-by-Step Waterfall
+      const maxStepTokens = Math.max(1, ...session.steps.map((st) => Number(st.tokens) || 0));
+      stepsEl.innerHTML = session.steps.map((st, idx) => {
+        const pm = PHASE_META[st.phase] || PHASE_META.prompt_context;
+        const pct = m.totalTokens > 0 ? (st.tokens / m.totalTokens) * 100 : 0;
+        const barW = Math.max(4, (st.tokens / maxStepTokens) * 100);
+        const stepRate = st.billing === 'output' ? session.outputRate : session.inputRate;
+        const stepCost = (st.tokens / 1e6) * stepRate;
+        const isExpanded = state.allStepsExpanded || state.expandedSteps.has(st.id);
+
+        return `
+          <div data-step-id="${escapeHtml(st.id)}" class="step-row cursor-pointer rounded-xl border border-slate-200/90 hover:border-slate-300 bg-white p-3.5 transition">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-start gap-2.5 min-w-0">
+                <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-700 mono text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${pm.badge}">${pm.label}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 uppercase">${st.billing}</span>
+                    ${st.isTool ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Tool Overhead</span>' : ''}
+                  </div>
+                  <div class="text-xs font-semibold text-slate-900 mt-1">${escapeHtml(st.action)}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0 sm:text-right pl-8 sm:pl-0">
+                <div>
+                  <div class="mono text-xs font-extrabold text-slate-900">${fmtNum(st.tokens)} tok <span class="font-normal text-slate-500">(${pct.toFixed(1)}%)</span></div>
+                  <div class="mono text-[11px] text-slate-500">${fmtCost(stepCost)}</div>
+                </div>
+                <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
+              </div>
+            </div>
+            <div class="mt-2.5 pl-8">
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full step-bar-fill" style="width:${barW.toFixed(1)}%; background:${pm.color};"></div>
+              </div>
+            </div>
+            ${isExpanded ? `
+              <div class="mt-2.5 ml-8 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
+                <strong class="text-slate-800">Why this took ${fmtNum(st.tokens)} tokens:</strong> ${escapeHtml(st.detail)}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('toggle-all-steps-btn').textContent = state.allStepsExpanded ? 'Collapse All Details' : 'Expand All Details';
+
+      // Tool-Use Impact Section
+      renderToolImpact(session, m);
+
+      // End-of-Dashboard Prompt Optimization Section
+      renderOptimizerSection(session, m);
+    }
+
+    function renderToolImpact(session, m) {
+      const iconWrap = document.getElementById('tool-verdict-icon-wrap');
+      const pill = document.getElementById('tool-status-pill');
+      const banner = document.getElementById('tool-verdict-banner');
+
+      if (session.usedTools && m.toolTokens > 0) {
+        iconWrap.className = 'w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 self-start sm:self-auto';
+        pill.textContent = `TOOLS USED · +${fmtPct(m.toolIncreasePct)} TOKENS`;
+
+        banner.className = 'rounded-xl p-4 border border-amber-200 bg-amber-50/70 text-xs sm:text-sm text-amber-950 leading-relaxed';
+        banner.innerHTML = `
+          <strong>YES — Using tools increased token usage by +${fmtNum(m.toolTokens)} tokens (+${fmtPct(m.toolIncreasePct)} over the ${fmtNum(m.baseTokens)}-token base run).</strong>
+          Tool schemas, tool calls, and returned payloads accounted for <strong>${fmtPct(m.toolSharePct)}</strong> of the total run and added <strong>${fmtCost(m.toolCost)}</strong> in API cost.
+        `;
+      } else {
+        iconWrap.className = 'w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0';
+        pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 self-start sm:self-auto';
+        pill.textContent = 'NO TOOLS USED · 0% OVERHEAD';
+
+        banner.className = 'rounded-xl p-4 border border-emerald-200 bg-emerald-50/70 text-xs sm:text-sm text-emerald-950 leading-relaxed';
+        banner.innerHTML = `
+          <strong>NO — This run did not invoke any external tools (0 tool overhead tokens).</strong>
+          All <strong>${fmtNum(m.totalTokens)} tokens</strong> went directly toward prompt context, AI reasoning, and final output.
+        `;
+      }
+
+      const maxBar = Math.max(1, m.totalTokens);
+      const basePct = (m.baseTokens / maxBar) * 100;
+      const toolPct = (m.toolTokens / maxBar) * 100;
+
+      document.getElementById('compare-base-tokens').textContent = `${fmtNum(m.baseTokens)} tok`;
+      document.getElementById('compare-actual-tokens').textContent = `${fmtNum(m.totalTokens)} tok`;
+      document.getElementById('compare-base-bar').style.width = `${basePct.toFixed(1)}%`;
+      document.getElementById('compare-actual-base-bar').style.width = `${basePct.toFixed(1)}%`;
+      document.getElementById('compare-actual-tool-bar').style.width = `${toolPct.toFixed(1)}%`;
+
+      document.getElementById('tool-breakdown-schemas').textContent = `${fmtNum(m.toolSchemaTokens)} tok`;
+      document.getElementById('tool-breakdown-calls').textContent = `${fmtNum(m.toolCallTokens)} tok`;
+      document.getElementById('tool-breakdown-results').textContent = `${fmtNum(m.toolResultTokens)} tok`;
+      document.getElementById('tool-breakdown-total').textContent = `${fmtNum(m.toolTokens)} tok (${fmtCost(m.toolCost)})`;
+    }
+
+    function renderOptimizerSection(session, m) {
+      document.getElementById('optimizer-headline-badge').textContent = `Projected: -${fmtNum(m.sim.tokensSaved)} tokens (${fmtPct(m.sim.pctSaved)} fewer)`;
+
+      // Root Causes
+      const causesEl = document.getElementById('insights-causes-grid');
+      causesEl.innerHTML = (session.causes || []).map((c) => {
+        const sevCls = c.severity === 'High'
+          ? 'bg-rose-100 text-rose-800 border-rose-200'
+          : c.severity === 'Medium'
+            ? 'bg-amber-100 text-amber-800 border-amber-200'
+            : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return `
+          <div class="rounded-xl border border-slate-200 p-3.5 bg-slate-50/60 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900">${escapeHtml(c.title)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${sevCls}">${escapeHtml(c.severity)}</span>
+            </div>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(c.description)}</p>
+            ${c.wastedTokens > 0 ? `<div class="text-[11px] font-semibold text-rose-700 mono">~${fmtNum(c.wastedTokens)} avoidable tokens</div>` : `<div class="text-[11px] font-semibold text-emerald-700">Already optimized</div>`}
+          </div>
+        `;
+      }).join('');
+
+      // Original vs Optimized Prompt
+      const origTok = estimateTokens(session.originalPrompt);
+      const optTok = estimateTokens(session.optimizedPrompt);
+      document.getElementById('original-prompt-tokens').textContent = `~${fmtNum(origTok)} prompt tok`;
+      document.getElementById('original-prompt-text').textContent = session.originalPrompt;
+      document.getElementById('optimized-prompt-tokens').textContent = `~${fmtNum(optTok)} prompt tok`;
+      document.getElementById('optimized-prompt-text').textContent = session.optimizedPrompt;
+
+      // Interactive Toggles
+      const togglesEl = document.getElementById('optimization-toggles-list');
+      togglesEl.innerHTML = (session.optimizations || []).map((opt) => {
+        let impactLabel = '';
+        if (opt.billing === 'input' || opt.billing === 'output') {
+          impactLabel = `-${fmtNum(opt.tokenReduction)} ${opt.billing} tok`;
+        } else if (opt.billing === 'model_swap') {
+          impactLabel = `Swap to ${opt.altModelName} ($${opt.altInputRate}/$${opt.altOutputRate})`;
+        } else if (opt.billing === 'cache_hit') {
+          impactLabel = `Cache ${Math.round((opt.cachedFraction || 0.5) * 100)}% input prefix`;
+        }
+        return `
+          <label class="cursor-pointer flex items-start gap-3 p-3 rounded-xl border transition ${opt.enabled ? 'bg-slate-800 border-emerald-500/60' : 'bg-slate-800/40 border-slate-700 hover:border-slate-600'}">
+            <input type="checkbox" data-opt-id="${escapeHtml(opt.id)}" ${opt.enabled ? 'checked' : ''} class="opt-checkbox mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-900 border-slate-600" />
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold text-white leading-snug">${escapeHtml(opt.label)}</div>
+              <div class="text-[11px] font-mono text-emerald-400 mt-0.5">${escapeHtml(impactLabel)}</div>
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      // Simulated Outcome Readout
+      document.getElementById('sim-orig-tokens').textContent = fmtNum(m.totalTokens);
+      document.getElementById('sim-new-tokens').textContent = fmtNum(m.sim.newTotalTokens);
+      document.getElementById('sim-saved-tokens').textContent = `${fmtNum(m.sim.tokensSaved)} (${fmtPct(m.sim.pctSaved)})`;
+      document.getElementById('sim-saved-cost').textContent = `${fmtCost(m.sim.costSaved)} (${fmtPct(m.sim.costPctSaved)})`;
+    }
+
+    // =========================================================================
+    // 6. LOG / ANALYZE MODAL LOGIC & AUTOMATED PROMPT OPTIMIZER
+    // =========================================================================
+    function populateModelDropdown(provider) {
+      const modelSelect = document.getElementById('form-model');
+      const presetWrap = document.getElementById('preset-model-wrap');
+      const customWrap = document.getElementById('custom-model-wrap');
+      const inRateEl = document.getElementById('form-input-rate');
+      const outRateEl = document.getElementById('form-output-rate');
+
+      if (provider === 'Other') {
+        presetWrap.classList.add('hidden');
+        customWrap.classList.remove('hidden');
+        inRateEl.value = '0.50';
+        outRateEl.value = '1.50';
+      } else {
+        presetWrap.classList.remove('hidden');
+        customWrap.classList.add('hidden');
+        const list = MODEL_CATALOG[provider] || [];
+        modelSelect.innerHTML = list.map((m) =>
+          `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} ($${m.inputRate}/$${m.outputRate})</option>`
+        ).join('');
+        if (list[0]) {
+          inRateEl.value = String(list[0].inputRate);
+          outRateEl.value = String(list[0].outputRate);
+        }
+      }
+      updateModalLiveEstimate();
+    }
+
+    function updateModalLiveEstimate() {
+      const pTok = estimateTokens(document.getElementById('form-prompt').value);
+      const rawResp = document.getElementById('form-response').value;
+      const rTok = rawResp.trim() ? estimateTokens(rawResp) : 450;
+      const hTok = Math.max(0, Number(document.getElementById('form-history-tokens').value) || 0);
+      const tTok = Math.max(0, Number(document.getElementById('form-thinking-tokens').value) || 0);
+      const usedTools = document.getElementById('form-used-tools').checked;
+
+      let toolIn = 0, toolOut = 0;
+      if (usedTools) {
+        const calls = Math.max(1, Number(document.getElementById('form-tool-calls-count').value) || 1);
+        const resTok = Math.max(0, Number(document.getElementById('form-tool-result-tokens').value) || 0);
+        toolIn = 480 + resTok; // schema + result payload
+        toolOut = calls * 75;
+      }
+
+      const totalIn = hTok + pTok + toolIn;
+      const totalOut = tTok + rTok + toolOut;
+      const total = totalIn + totalOut;
+      const inRate = Math.max(0, Number(document.getElementById('form-input-rate').value) || 0);
+      const outRate = Math.max(0, Number(document.getElementById('form-output-rate').value) || 0);
+      const cost = (totalIn / 1e6) * inRate + (totalOut / 1e6) * outRate;
+
+      document.getElementById('live-prompt-tok').textContent = `~${fmtNum(pTok)} tokens`;
+      document.getElementById('live-response-tok').textContent = rawResp.trim() ? `~${fmtNum(rTok)} tokens` : '~450 est. tokens';
+      document.getElementById('form-live-summary').textContent = `${fmtNum(total)} tokens · ${fmtCost(cost)}`;
+    }
+
+    function generateOptimizedPromptAndInsights(promptText, historyTok, thinkingTok, outputTok, usedTools, toolResultTok, toolName) {
+      const cleaned = promptText
+        .replace(/\b(hey|hi|hello|please|can you please|could you please|i want you to|make sure to|super detailed|thoroughly)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const coreSentence = cleaned.length > 180 ? cleaned.slice(0, 175).trim() + '…' : cleaned;
+      const toolClause = usedTools
+        ? ` Limit ${toolName.replace('_', ' ')} to 1 focused call and return key facts only.`
+        : '';
+      const optimizedPrompt = `${coreSentence || 'Complete the task directly.'} Output concisely in structured bullets or a compact table (<=200 words). Skip background filler.${toolClause}`;
+
+      const causes = [];
+      const optimizations = [];
+
+      if (usedTools && toolResultTok > 800) {
+        const save = Math.round(toolResultTok * 0.65);
+        causes.push({
+          title: 'Heavy Tool Return Payload',
+          severity: 'High',
+          wastedTokens: save,
+          description: `Tool (${toolName}) injected ${fmtNum(toolResultTok)} raw input tokens back into the context window.`
+        });
+        optimizations.push({
+          id: 'u-opt-tool',
+          label: `Scope ${toolName} queries & filter raw payload output`,
+          tokenReduction: save,
+          billing: 'input',
+          enabled: true
+        });
+      } else if (!usedTools) {
+        causes.push({
+          title: 'Zero Tool Overhead (Efficient)',
+          severity: 'Low',
+          wastedTokens: 0,
+          description: 'No tool schemas or return payloads were billed in this run.'
+        });
+      }
+
+      if (historyTok > 400) {
+        const saveH = Math.round(historyTok * 0.7);
+        causes.push({
+          title: 'Carried-Over Chat History',
+          severity: 'Medium',
+          wastedTokens: saveH,
+          description: `${fmtNum(historyTok)} tokens of prior conversation context were re-sent as uncached input.`
+        });
+        optimizations.push({
+          id: 'u-opt-hist',
+          label: 'Start a fresh thread or summarize prior context',
+          tokenReduction: saveH,
+          billing: 'input',
+          enabled: true
+        });
+      }
+
+      if (outputTok > 300 || thinkingTok > 350) {
+        const saveOut = Math.round((outputTok + thinkingTok) * 0.42);
+        causes.push({
+          title: 'Unbounded Output / Reasoning Length',
+          severity: outputTok > 900 ? 'High' : 'Medium',
+          wastedTokens: saveOut,
+          description: `Output + reasoning consumed ${fmtNum(outputTok + thinkingTok)} tokens (output tokens typically cost 3x–5x more than input).`
+        });
+        optimizations.push({
+          id: 'u-opt-out',
+          label: 'Add explicit length & format cap (bullets/table <=200 words)',
+          tokenReduction: saveOut,
+          billing: 'output',
+          enabled: true
+        });
+      }
+
+      if (optimizations.length === 0) {
+        optimizations.push({
+          id: 'u-opt-concise',
+          label: 'Tighten prompt wording & enforce concise output format',
+          tokenReduction: Math.max(40, Math.round(outputTok * 0.25)),
+          billing: 'output',
+          enabled: true
+        });
+      }
+
+      optimizations.push({
+        id: 'u-opt-cache',
+        label: 'Enable prefix prompt caching for repeated system/context blocks',
+        tokenReduction: 0,
+        billing: 'cache_hit',
+        cachedFraction: 0.6,
+        enabled: false
+      });
+
+      return { optimizedPrompt, causes, optimizations };
+    }
+
+    // =========================================================================
+    // 7. IMPORT / EXPORT (JSON & CSV)
+    // =========================================================================
+    function handleExportJson() {
+      const blob = new Blob([JSON.stringify(state.sessions, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tokenlens_sessions_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Exported sessions to JSON!');
+    }
+
+    function handleImportFile(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const text = String(reader.result || '');
+          if (file.name.toLowerCase().endsWith('.json')) {
+            const parsed = JSON.parse(text);
+            const arr = Array.isArray(parsed) ? parsed : [parsed];
+            const valid = arr.filter((x) => x && x.title && Array.isArray(x.steps));
+            if (valid.length === 0) throw new Error('No valid session records found.');
+            state.sessions = [...valid, ...state.sessions];
+            state.selectedSessionId = valid[0].id || state.sessions[0].id;
+            saveSessions();
+            renderAll();
+            showToast(`Imported ${valid.length} session(s) from JSON!`);
+          } else if (file.name.toLowerCase().endsWith('.csv')) {
+            const lines = text.trim().split(/\r?\n/);
+            if (lines.length < 2) throw new Error('CSV needs a header row and at least 1 data row.');
+            const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+            const imported = [];
+            for (let i = 1; i < lines.length; i++) {
+              const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+              const row = {};
+              headers.forEach((h, idx) => { row[h] = cols[idx] || ''; });
+              const inTok = Math.max(50, Number(row.input_tokens || row.input) || 600);
+              const outTok = Math.max(50, Number(row.output_tokens || row.output) || 350);
+              const toolTok = Math.max(0, Number(row.tool_tokens || row.tools) || 0);
+              const usedTools = toolTok > 0;
+              const provider = row.provider || 'Other';
+              const model = row.model || 'Imported Model';
+              const inRate = Number(row.input_rate) || 1.0;
+              const outRate = Number(row.output_rate) || 4.0;
+              const steps = [
+                { id: `imp-${i}-1`, phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Imported prompt & context', tokens: inTok, detail: 'Imported from CSV input_tokens column.' }
+              ];
+              if (usedTools) {
+                steps.push({ id: `imp-${i}-2`, phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Imported tool overhead tokens', tokens: toolTok, detail: 'Imported from CSV tool_tokens column.' });
+              }
+              steps.push({ id: `imp-${i}-3`, phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Imported AI output tokens', tokens: outTok, detail: 'Imported from CSV output_tokens column.' });
+              imported.push({
+                id: `csv-${Date.now()}-${i}`,
+                title: row.title || `Imported Run #${i}`,
+                provider: ['Gemini', 'ChatGPT', 'Claude', 'DeepSeek'].includes(provider) ? provider : 'Other',
+                model,
+                timestamp: 'Imported CSV',
+                inputRate: inRate,
+                outputRate: outRate,
+                cachedRate: inRate * 0.1,
+                usedTools,
+                originalPrompt: row.prompt || 'Imported session from CSV.',
+                optimizedPrompt: 'Specify output format & max length; limit tool return size.',
+                steps,
+                causes: [{ title: 'CSV Imported Telemetry', severity: usedTools ? 'Medium' : 'Low', wastedTokens: Math.round(toolTok * 0.5), description: 'Review tool payload and output length for potential savings.' }],
+                optimizations: [{ id: `imp-opt-${i}`, label: 'Trim output length by 30%', tokenReduction: Math.round(outTok * 0.3), billing: 'output', enabled: true }]
+              });
+            }
+            state.sessions = [...imported, ...state.sessions];
+            state.selectedSessionId = imported[0].id;
+            saveSessions();
+            renderAll();
+            showToast(`Imported ${imported.length} session(s) from CSV!`);
+          }
+        } catch (err) {
+          showToast(`Import failed: ${err.message}`, 'error');
+        } finally {
+          evt.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 8. EVENT BINDINGS & INITIALIZATION
+    // =========================================================================
+    function parseExactUsagePayload(rawText) {
+      const obj = JSON.parse(rawText);
+      const u = obj.usage || obj.usageMetadata || obj;
+      let provider = 'Other';
+      let model = obj.model || obj.modelVersion || 'API Model';
+      let inputTok = 0, outputTok = 0, thinkingTok = 0, toolTok = 0, cachedTok = 0;
+
+      if (u.promptTokenCount !== undefined || u.candidatesTokenCount !== undefined) {
+        provider = 'Gemini';
+        if (!obj.model && !obj.modelVersion) model = 'Gemini 3.8 Flash';
+        inputTok = Number(u.promptTokenCount) || 0;
+        outputTok = Number(u.candidatesTokenCount) || 0;
+        thinkingTok = Number(u.thoughtsTokenCount) || 0;
+        toolTok = Number(u.toolUsePromptTokenCount) || 0;
+        cachedTok = Number(u.cachedContentTokenCount) || 0;
+      } else if (u.prompt_tokens !== undefined || u.completion_tokens !== undefined) {
+        provider = String(model).toLowerCase().includes('deepseek') ? 'DeepSeek' : 'ChatGPT';
+        if (!obj.model) model = provider === 'DeepSeek' ? 'DeepSeek V4 Pro (Peak)' : 'GPT-6.2 Sol';
+        inputTok = Number(u.prompt_tokens) || 0;
+        outputTok = Number(u.completion_tokens) || 0;
+        thinkingTok = Number((u.completion_tokens_details && u.completion_tokens_details.reasoning_tokens) || 0);
+        cachedTok = Number((u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || u.prompt_cache_hit_tokens || 0);
+        toolTok = Number(u.tool_tokens || 0);
+      } else if (u.input_tokens !== undefined || u.output_tokens !== undefined) {
+        provider = String(model).toLowerCase().includes('gpt') ? 'ChatGPT' : 'Claude';
+        if (!obj.model) model = provider === 'ChatGPT' ? 'GPT-6.2 Sol' : 'Claude Sonnet 5.5';
+        inputTok = Number(u.input_tokens) || 0;
+        outputTok = Number(u.output_tokens) || 0;
+        thinkingTok = Number((u.output_tokens_details && u.output_tokens_details.reasoning_tokens) || 0);
+        cachedTok = Number(u.cache_read_input_tokens || (u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0);
+        toolTok = Number(u.tool_tokens || 0);
+      } else {
+        throw new Error('Could not find standard usage fields (prompt_tokens, input_tokens, or promptTokenCount).');
+      }
+
+      const catalogList = MODEL_CATALOG[provider] || MODEL_CATALOG.Other;
+      const matched = catalogList.find((m) => String(model).toLowerCase().includes(m.id.toLowerCase()) || String(model).toLowerCase().includes(m.name.toLowerCase())) || catalogList[0];
+      return {
+        provider,
+        model: String(model),
+        inputRate: matched ? matched.inputRate : 1.0,
+        outputRate: matched ? matched.outputRate : 4.0,
+        cachedRate: matched ? matched.cachedRate : 0.1,
+        inputTok,
+        outputTok,
+        thinkingTok,
+        toolTok,
+        cachedTok
+      };
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      state.accounts = loadAccounts();
+      state.sessions = loadSessions();
+      state.selectedSessionId = state.sessions[0] ? state.sessions[0].id : null;
+
+      // Account filter select
+      document.getElementById('account-filter-select').addEventListener('change', (e) => {
+        state.accountFilter = e.target.value;
+        renderAll();
+      });
+
+      // Accounts Modal open/close & tabs
+      const accModal = document.getElementById('accounts-modal');
+      const openAccModal = () => {
+        syncAccountSelectors();
+        renderAccountsModalGrid();
+        accModal.classList.remove('hidden');
+        accModal.classList.add('flex');
+      };
+      const closeAccModal = () => {
+        accModal.classList.add('hidden');
+        accModal.classList.remove('flex');
+      };
+      document.getElementById('open-accounts-modal-btn').addEventListener('click', openAccModal);
+      document.getElementById('close-accounts-modal-btn').addEventListener('click', closeAccModal);
+      accModal.addEventListener('click', (e) => { if (e.target === accModal) closeAccModal(); });
+
+      document.getElementById('accounts-tabs-bar').addEventListener('click', (e) => {
+        const btn = e.target.closest('.acc-tab-btn');
+        if (!btn) return;
+        const target = btn.dataset.accTab;
+        document.querySelectorAll('.acc-tab-btn').forEach((b) => {
+          const active = b.dataset.accTab === target;
+          b.className = active
+            ? 'acc-tab-btn px-3.5 py-2 text-xs font-bold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white'
+            : 'acc-tab-btn px-3.5 py-2 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        });
+        ['list', 'exact-json', 'sdk'].forEach((t) => {
+          document.getElementById('acc-tab-' + t).classList.toggle('hidden', t !== target);
+        });
+      });
+
+      // Add Account Form
+      document.getElementById('add-account-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('acc-name-input').value.trim();
+        const provider = document.getElementById('acc-provider-select').value;
+        const planType = document.getElementById('acc-plan-select').value;
+        const budgetUsd = Math.max(1, Number(document.getElementById('acc-budget-input').value) || 20);
+        const keyRaw = document.getElementById('acc-key-input').value.trim();
+        state.accounts.push({
+          id: 'acc-' + Date.now(),
+          name,
+          provider,
+          planType,
+          budgetUsd,
+          maskedKey: maskApiKey(keyRaw)
+        });
+        saveAccounts();
+        e.target.reset();
+        renderAccountsModalGrid();
+        renderAll();
+        showToast(`Added account "${name}"!`);
+      });
+
+      // Remove Account (delegated)
+      document.getElementById('accounts-cards-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('.remove-acc-btn');
+        if (!btn) return;
+        if (state.accounts.length <= 1) {
+          showToast('Keep at least one account in the dashboard.', 'info');
+          return;
+        }
+        const id = btn.dataset.removeAcc;
+        state.accounts = state.accounts.filter((a) => a.id !== id);
+        if (state.accountFilter === id) state.accountFilter = 'all';
+        saveAccounts();
+        renderAccountsModalGrid();
+        renderAll();
+        showToast('Account removed.', 'info');
+      });
+
+      // Sample JSON buttons & live preview
+      const updateExactPreview = () => {
+        const preview = document.getElementById('exact-parse-preview');
+        const txt = document.getElementById('exact-json-textarea').value.trim();
+        if (!txt) {
+          preview.textContent = 'Waiting for valid JSON...';
+          preview.className = 'text-xs text-slate-500';
+          return;
+        }
+        try {
+          const parsed = parseExactUsagePayload(txt);
+          const totOut = parsed.provider === 'Gemini' ? (parsed.outputTok + parsed.thinkingTok) : parsed.outputTok;
+          const tot = parsed.inputTok + totOut + parsed.toolTok;
+          preview.textContent = `Detected ${parsed.provider} (${parsed.model}): ${fmtNum(tot)} exact tokens (${fmtNum(parsed.inputTok)} in, ${fmtNum(totOut)} out${parsed.toolTok ? ', ' + fmtNum(parsed.toolTok) + ' tool' : ''})`;
+          preview.className = 'text-xs font-semibold text-emerald-700';
+        } catch (err) {
+          preview.textContent = err.message;
+          preview.className = 'text-xs text-rose-600';
+        }
+      };
+
+      document.getElementById('exact-json-textarea').addEventListener('input', updateExactPreview);
+      document.getElementById('load-sample-openai-json').addEventListener('click', () => {
+        document.getElementById('exact-title-input').value = 'OpenAI Exact API Call — Data Extraction';
+        document.getElementById('exact-json-textarea').value = JSON.stringify({
+          model: 'gpt-6.2-sol',
+          usage: {
+            prompt_tokens: 2480,
+            completion_tokens: 790,
+            prompt_tokens_details: { cached_tokens: 1024 },
+            completion_tokens_details: { reasoning_tokens: 310 }
+          }
+        }, null, 2);
+        updateExactPreview();
+      });
+      document.getElementById('load-sample-gemini-json').addEventListener('click', () => {
+        document.getElementById('exact-title-input').value = 'Gemini Exact API Call — Tool Grounded Search';
+        document.getElementById('exact-json-textarea').value = JSON.stringify({
+          modelVersion: 'gemini-3.8-flash',
+          usageMetadata: {
+            promptTokenCount: 1120,
+            toolUsePromptTokenCount: 3450,
+            thoughtsTokenCount: 410,
+            candidatesTokenCount: 980,
+            cachedContentTokenCount: 512
+          }
+        }, null, 2);
+        updateExactPreview();
+      });
+
+      // Exact JSON submit
+      document.getElementById('exact-json-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        try {
+          const title = document.getElementById('exact-title-input').value.trim();
+          const accountId = document.getElementById('exact-account-select').value || null;
+          const parsed = parseExactUsagePayload(document.getElementById('exact-json-textarea').value.trim());
+          const uid = Date.now();
+          const steps = [
+            { id: `ex-${uid}-1`, phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Exact provider input tokens', tokens: parsed.inputTok, detail: `Reported verbatim by ${parsed.provider} API (${fmtNum(parsed.cachedTok)} cached tokens).` }
+          ];
+          if (parsed.toolTok > 0) {
+            steps.push({ id: `ex-${uid}-2`, phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: 'Exact provider tool-use prompt tokens', tokens: parsed.toolTok, detail: `Reported verbatim by ${parsed.provider} API as tool overhead.` });
+          }
+          const visibleOut = parsed.provider === 'Gemini' ? parsed.outputTok : Math.max(0, parsed.outputTok - parsed.thinkingTok);
+          if (parsed.thinkingTok > 0) {
+            steps.push({ id: `ex-${uid}-3`, phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Exact provider reasoning / thinking tokens', tokens: parsed.thinkingTok, detail: 'Billed at the model output token rate.' });
+          }
+          if (visibleOut > 0 || parsed.thinkingTok === 0) {
+            steps.push({ id: `ex-${uid}-4`, phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Exact provider completion output tokens', tokens: visibleOut, detail: 'Final visible output tokens reported by API.' });
+          }
+
+          const usedTools = parsed.toolTok > 0;
+          const newSess = {
+            id: `exact-${uid}`,
+            accountId,
+            exactApi: true,
+            title,
+            provider: parsed.provider,
+            model: parsed.model,
+            timestamp: 'Just now (Exact API)',
+            inputRate: parsed.inputRate,
+            outputRate: parsed.outputRate,
+            cachedRate: parsed.cachedRate,
+            usedTools,
+            originalPrompt: `Exact API response imported for ${parsed.model} (${fmtNum(parsed.inputTok)} input, ${fmtNum(parsed.outputTok)} output${usedTools ? ', ' + fmtNum(parsed.toolTok) + ' tool' : ''}).`,
+            optimizedPrompt: 'Enforce strict output token caps (`max_output_tokens`), cache static system prefixes, and filter tool return payloads before re-injection.',
+            steps,
+            causes: [
+              usedTools
+                ? { title: 'Provider-Reported Tool Overhead', severity: 'High', wastedTokens: Math.round(parsed.toolTok * 0.6), description: `${fmtNum(parsed.toolTok)} exact tool tokens were billed on top of your base prompt.` }
+                : { title: 'Zero Tool Overhead', severity: 'Low', wastedTokens: 0, description: 'No tool-use prompt tokens were billed in this API response.' },
+              { title: 'Output & Reasoning Share', severity: parsed.outputTok > 700 ? 'Medium' : 'Low', wastedTokens: Math.round(parsed.outputTok * 0.35), description: `${fmtNum(parsed.outputTok)} output tokens (including ${fmtNum(parsed.thinkingTok)} reasoning tokens) are billed at the higher output rate.` }
+            ],
+            optimizations: [
+              ...(usedTools ? [{ id: `ex-opt-t-${uid}`, label: 'Trim tool response payload before passing back to model', tokenReduction: Math.round(parsed.toolTok * 0.6), billing: 'input', enabled: true }] : []),
+              { id: `ex-opt-o-${uid}`, label: 'Set max_output_tokens / concise format constraints', tokenReduction: Math.round(parsed.outputTok * 0.35), billing: 'output', enabled: true },
+              { id: `ex-opt-c-${uid}`, label: 'Cache static system prefix (prompt caching)', tokenReduction: 0, billing: 'cache_hit', cachedFraction: 0.6, enabled: false }
+            ]
+          };
+          state.sessions.unshift(newSess);
+          state.selectedSessionId = newSess.id;
+          state.providerFilter = 'all';
+          state.accountFilter = 'all';
+          state.toolFilter = 'all';
+          saveSessions();
+          closeAccModal();
+          e.target.reset();
+          updateExactPreview();
+          renderAll();
+          showToast(`Imported exact ${parsed.provider} API usage!`);
+        } catch (err) {
+          showToast(`Invalid JSON: ${err.message}`, 'error');
+        }
+      });
+
+      // Copy SDK snippet
+      document.getElementById('copy-sdk-btn').addEventListener('click', () => {
+        copyTextToClipboard(document.getElementById('sdk-snippet-code').textContent);
+      });
+
+      // Provider filter pills
+      document.getElementById('provider-filter-group').addEventListener('click', (e) => {
+        const btn = e.target.closest('.provider-pill');
+        if (!btn) return;
+        state.providerFilter = btn.dataset.provider;
+        document.querySelectorAll('.provider-pill').forEach((p) => {
+          const active = p.dataset.provider === state.providerFilter;
+          p.className = active
+            ? 'provider-pill px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-900 text-white'
+            : 'provider-pill px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-100 text-slate-700 hover:bg-slate-200';
+        });
+        renderAll();
+      });
+
+      // Tool filter pills
+      document.getElementById('tool-filter-group').addEventListener('click', (e) => {
+        const btn = e.target.closest('.tool-pill');
+        if (!btn) return;
+        state.toolFilter = btn.dataset.toolFilter;
+        document.querySelectorAll('.tool-pill').forEach((p) => {
+          const active = p.dataset.toolFilter === state.toolFilter;
+          p.className = active
+            ? 'tool-pill px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs transition'
+            : 'tool-pill px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+        });
+        renderAll();
+      });
+
+      // Search input
+      document.getElementById('session-search-input').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderAll();
+      });
+
+      // Session selection (delegated)
+      document.getElementById('session-list').addEventListener('click', (e) => {
+        const card = e.target.closest('.session-card');
+        if (!card) return;
+        state.selectedSessionId = card.dataset.sessionId;
+        state.expandedSteps.clear();
+        state.allStepsExpanded = false;
+        renderAll();
+      });
+
+      // Execution step expand/collapse (delegated)
+      document.getElementById('execution-steps-container').addEventListener('click', (e) => {
+        const row = e.target.closest('.step-row');
+        if (!row) return;
+        const stepId = row.dataset.stepId;
+        if (state.allStepsExpanded) {
+          state.allStepsExpanded = false;
+          const sess = state.sessions.find((s) => s.id === state.selectedSessionId);
+          state.expandedSteps = new Set((sess ? sess.steps : []).map((st) => st.id));
+          state.expandedSteps.delete(stepId);
+        } else if (state.expandedSteps.has(stepId)) {
+          state.expandedSteps.delete(stepId);
+        } else {
+          state.expandedSteps.add(stepId);
+        }
+        renderSelectedSession(state.sessions.find((s) => s.id === state.selectedSessionId));
+        if (window.lucide) window.lucide.createIcons();
+      });
+
+      document.getElementById('toggle-all-steps-btn').addEventListener('click', () => {
+        state.allStepsExpanded = !state.allStepsExpanded;
+        if (!state.allStepsExpanded) state.expandedSteps.clear();
+        renderSelectedSession(state.sessions.find((s) => s.id === state.selectedSessionId));
+        if (window.lucide) window.lucide.createIcons();
+      });
+
+      // Optimization simulator checkboxes (delegated)
+      document.getElementById('optimization-toggles-list').addEventListener('change', (e) => {
+        const cb = e.target.closest('.opt-checkbox');
+        if (!cb) return;
+        const sess = state.sessions.find((s) => s.id === state.selectedSessionId);
+        if (!sess) return;
+        const opt = (sess.optimizations || []).find((o) => o.id === cb.dataset.optId);
+        if (opt) {
+          opt.enabled = cb.checked;
+          saveSessions();
+          renderKPIs(getFilteredSessions());
+          renderOptimizerSection(sess, computeSessionMetrics(sess));
+        }
+      });
+
+      document.getElementById('select-all-opts-btn').addEventListener('click', () => {
+        const sess = state.sessions.find((s) => s.id === state.selectedSessionId);
+        if (!sess) return;
+        (sess.optimizations || []).forEach((o) => { o.enabled = true; });
+        saveSessions();
+        renderKPIs(getFilteredSessions());
+        renderOptimizerSection(sess, computeSessionMetrics(sess));
+        showToast('Applied all optimization recommendations!');
+      });
+
+      // Copy optimized prompt
+      document.getElementById('copy-optimized-btn').addEventListener('click', () => {
+        const txt = document.getElementById('optimized-prompt-text').textContent;
+        if (txt) copyTextToClipboard(txt);
+      });
+
+      // Reset demo data
+      document.getElementById('reset-demo-btn').addEventListener('click', () => {
+        state.sessions = createDemoSessions();
+        state.selectedSessionId = state.sessions[0].id;
+        state.providerFilter = 'all';
+        state.toolFilter = 'all';
+        state.searchQuery = '';
+        document.getElementById('session-search-input').value = '';
+        saveSessions();
+        renderAll();
+        showToast('Demo sessions restored.', 'info');
+      });
+
+      // Export & Import
+      document.getElementById('export-json-btn').addEventListener('click', handleExportJson);
+      document.getElementById('import-file-input').addEventListener('change', handleImportFile);
+
+      // Modal controls
+      const modal = document.getElementById('log-modal');
+      const openModal = () => {
+        populateModelDropdown(document.getElementById('form-provider').value);
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      };
+      const closeModal = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      document.getElementById('open-log-modal-btn').addEventListener('click', openModal);
+      document.getElementById('close-log-modal-btn').addEventListener('click', closeModal);
+      document.getElementById('cancel-log-modal-btn').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+
+      document.getElementById('form-provider').addEventListener('change', (e) => {
+        populateModelDropdown(e.target.value);
+      });
+
+      document.getElementById('form-model').addEventListener('change', (e) => {
+        const prov = document.getElementById('form-provider').value;
+        const found = (MODEL_CATALOG[prov] || []).find((m) => m.id === e.target.value);
+        if (found) {
+          document.getElementById('form-input-rate').value = String(found.inputRate);
+          document.getElementById('form-output-rate').value = String(found.outputRate);
+          updateModalLiveEstimate();
+        }
+      });
+
+      document.getElementById('form-used-tools').addEventListener('change', (e) => {
+        document.getElementById('form-tools-config').classList.toggle('hidden', !e.target.checked);
+        updateModalLiveEstimate();
+      });
+
+      ['form-prompt', 'form-response', 'form-history-tokens', 'form-thinking-tokens', 'form-input-rate', 'form-output-rate', 'form-tool-calls-count', 'form-tool-result-tokens'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateModalLiveEstimate);
+      });
+
+      // Form Submit -> Build New Session & Select It
+      document.getElementById('log-session-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('form-title').value.trim();
+        const provider = document.getElementById('form-provider').value;
+        let modelName = '';
+        let cachedRate = 0.05;
+
+        if (provider === 'Other') {
+          modelName = document.getElementById('form-custom-model').value.trim() || 'Custom AI Model';
+          cachedRate = (Number(document.getElementById('form-input-rate').value) || 0.5) * 0.1;
+        } else {
+          const mid = document.getElementById('form-model').value;
+          const found = (MODEL_CATALOG[provider] || []).find((m) => m.id === mid);
+          modelName = found ? found.name : mid;
+          cachedRate = found ? found.cachedRate : 0.05;
+        }
+
+        const inputRate = Math.max(0, Number(document.getElementById('form-input-rate').value) || 0);
+        const outputRate = Math.max(0, Number(document.getElementById('form-output-rate').value) || 0);
+        const promptText = document.getElementById('form-prompt').value.trim();
+        const respText = document.getElementById('form-response').value.trim();
+        const promptTok = Math.max(1, estimateTokens(promptText));
+        const outputTok = respText ? estimateTokens(respText) : 450;
+        const historyTok = Math.max(0, Number(document.getElementById('form-history-tokens').value) || 0);
+        const thinkingTok = Math.max(0, Number(document.getElementById('form-thinking-tokens').value) || 0);
+        const usedTools = document.getElementById('form-used-tools').checked;
+        const toolName = document.getElementById('form-tool-name').value;
+        const toolCallsCount = Math.max(1, Number(document.getElementById('form-tool-calls-count').value) || 1);
+        const toolResultTok = Math.max(0, Number(document.getElementById('form-tool-result-tokens').value) || 0);
+
+        const steps = [];
+        const uid = Date.now();
+        if (historyTok > 0) {
+          steps.push({ id: `u-${uid}-1`, phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Loaded system instructions & prior chat context', tokens: historyTok, detail: 'System prompt and conversation history sent with the request.' });
+        }
+        steps.push({ id: `u-${uid}-2`, phase: 'prompt_context', billing: 'input', isTool: false, toolPart: null, action: 'Encoded user prompt', tokens: promptTok, detail: `Estimated from ${promptText.length} characters in your prompt.` });
+
+        if (usedTools) {
+          steps.push({ id: `u-${uid}-3`, phase: 'tool_call', billing: 'input', isTool: true, toolPart: 'schema', action: `Injected ${toolName} tool schema definition`, tokens: 480, detail: 'Tool JSON schema attached to input context so the model can invoke it.' });
+        }
+        if (thinkingTok > 0) {
+          steps.push({ id: `u-${uid}-4`, phase: 'reasoning', billing: 'output', isTool: false, toolPart: null, action: 'Internal AI reasoning & planning', tokens: thinkingTok, detail: 'Hidden thinking/reasoning tokens billed at the model output rate.' });
+        }
+        if (usedTools) {
+          steps.push({ id: `u-${uid}-5`, phase: 'tool_call', billing: 'output', isTool: true, toolPart: 'call', action: `Invoked ${toolName} (${toolCallsCount} ${toolCallsCount === 1 ? 'call' : 'calls'})`, tokens: toolCallsCount * 75, detail: 'Structured function-call arguments generated by the model.' });
+          if (toolResultTok > 0) {
+            steps.push({ id: `u-${uid}-6`, phase: 'tool_result', billing: 'input', isTool: true, toolPart: 'result', action: `Ingested ${toolName} return payload`, tokens: toolResultTok, detail: 'External tool output appended back into the model context as input tokens.' });
+          }
+        }
+        steps.push({ id: `u-${uid}-7`, phase: 'output', billing: 'output', isTool: false, toolPart: null, action: 'Generated final AI response', tokens: outputTok, detail: respText ? `Estimated from ${respText.length} characters in the AI response.` : 'Estimated standard response length (450 tokens).' });
+
+        const { optimizedPrompt, causes, optimizations } = generateOptimizedPromptAndInsights(
+          promptText, historyTok, thinkingTok, outputTok, usedTools, toolResultTok, toolName
+        );
+
+        const accountId = document.getElementById('form-account').value || null;
+        const newSession = {
+          id: `user-${uid}`,
+          accountId,
+          title,
+          provider,
+          model: modelName,
+          timestamp: 'Just now',
+          inputRate,
+          outputRate,
+          cachedRate,
+          usedTools,
+          originalPrompt: promptText,
+          optimizedPrompt,
+          steps,
+          causes,
+          optimizations
+        };
+
+        state.sessions.unshift(newSession);
+        state.selectedSessionId = newSession.id;
+        state.providerFilter = 'all';
+        state.toolFilter = 'all';
+        state.searchQuery = '';
+        document.getElementById('session-search-input').value = '';
+        saveSessions();
+        closeModal();
+        e.target.reset();
+        document.getElementById('form-tools-config').classList.add('hidden');
+        renderAll();
+        showToast(`Analyzed "${title}" and added to dashboard!`);
+      });
+
+      // Initial render
+      renderAll();
+    });
+  </script>
+</body>
+</html>
